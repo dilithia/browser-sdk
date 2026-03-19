@@ -1,0 +1,910 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  hasDilithiaProvider,
+  getDilithiaProvider,
+  connect,
+  requestPermissions,
+  permissions,
+  disconnect,
+  switchChain,
+  addChain,
+  getPublicKey,
+  accounts,
+  signMessage,
+  buildOwnershipProof,
+  signPayload,
+  sendTransaction,
+  callContract,
+  transfer,
+  on,
+  shieldedDeposit,
+  shieldedWithdraw,
+  shieldedComplianceProof,
+  ChainClient,
+  createChainClient,
+} from "../dist/index.js";
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 1: WALLET TESTS
+// ═══════════════════════════════════════════════════════════════════════
+
+// ── Mock Provider ────────────────────────────────────────────────────
+
+function installMockProvider() {
+  const listeners = new Map();
+  globalThis.window = {
+    dilithia: {
+      isDilithia: true,
+      providerVersion: "0.1.0",
+      supportedMethods: ["dilithia_connect"],
+      request: async ({ method, params = {} }) => {
+        switch (method) {
+          case "dilithia_connect":
+            return {
+              address: "dili1abc",
+              publicKey: "pk_mldsa65_abc123",
+              networkId: "dilithia-devnet",
+              networkLabel: "Dilithia Devnet",
+              permissions: params.permissions ?? [],
+              chainId: "dilithia-devnet-local",
+              rpcUrl: "http://127.0.0.1:8000/rpc",
+              mode: "mldsa65",
+            };
+          case "dilithia_requestPermissions":
+            return params.permissions ?? [];
+          case "dilithia_permissions":
+            return ["dilithia_signPayload", "dilithia_sendTransaction"];
+          case "dilithia_disconnect":
+            return undefined;
+          case "dilithia_switchChain":
+            return {
+              address: "dili1abc",
+              publicKey: "pk_mldsa65_abc123",
+              networkId: "dilithia-testnet",
+              networkLabel: "Dilithia Testnet",
+              permissions: [],
+              chainId: params.chainId,
+              rpcUrl: "http://127.0.0.1:9000/rpc",
+              mode: "mldsa65",
+            };
+          case "dilithia_addChain":
+            return undefined;
+          case "dilithia_getPublicKey":
+            return "pk_mldsa65_abc123";
+          case "dilithia_accounts":
+            return ["dili1abc", "dili1def"];
+          case "dilithia_signMessage":
+            return {
+              algorithm: "mldsa65",
+              address: "dili1abc",
+              publicKey: "pk_mldsa65_abc123",
+              message: params.message,
+              signature: "sig_mldsa65_deadbeef",
+            };
+          case "dilithia_buildOwnershipProof":
+            return {
+              kind: "dilithia.ownership_proof",
+              challenge: params.challenge,
+              address: "dili1abc",
+              signature: "sig_proof_abc",
+            };
+          case "dilithia_signPayload":
+            return {
+              algorithm: "mldsa65",
+              address: "dili1abc",
+              publicKey: "pk_mldsa65_abc123",
+              signature: "sig_payload_abc",
+              payload: params.payload,
+              payload_json: JSON.stringify(params.payload),
+            };
+          case "dilithia_sendTransaction":
+            return {
+              accepted: true,
+              txHash: "tx_hash_abc123",
+            };
+          case "dilithia_callContract":
+            return {
+              accepted: true,
+              txHash: "tx_call_abc123",
+            };
+          case "dilithia_shieldedDeposit":
+            return {
+              commitment: "commit_poseidon_abc",
+              txHash: "tx_shield_dep_1",
+            };
+          case "dilithia_shieldedWithdraw":
+            return {
+              nullifier: "null_abc123",
+              proof: "stark_proof_abc",
+              txHash: "tx_shield_wd_1",
+            };
+          case "dilithia_shieldedComplianceProof":
+            return {
+              proof: "compliance_proof_abc",
+              publicInputs: "inputs_abc",
+            };
+          default:
+            throw new Error(`unexpected method ${method}`);
+        }
+      },
+      on(eventName, handler) {
+        const handlers = listeners.get(eventName) ?? new Set();
+        handlers.add(handler);
+        listeners.set(eventName, handlers);
+        return () => handlers.delete(handler);
+      },
+      removeListener(eventName, handler) {
+        listeners.get(eventName)?.delete(handler);
+      },
+    },
+  };
+  return listeners;
+}
+
+function removeMockProvider() {
+  if (typeof globalThis.window !== "undefined") {
+    delete globalThis.window.dilithia;
+  }
+}
+
+// ── Provider Detection ───────────────────────────────────────────────
+
+test("hasDilithiaProvider returns true when provider is installed", () => {
+  installMockProvider();
+  assert.equal(hasDilithiaProvider(), true);
+});
+
+test("hasDilithiaProvider returns false when provider is missing", () => {
+  removeMockProvider();
+  assert.equal(hasDilithiaProvider(), false);
+});
+
+test("getDilithiaProvider returns provider when installed", () => {
+  installMockProvider();
+  const provider = getDilithiaProvider();
+  assert.equal(provider.isDilithia, true);
+  assert.equal(provider.providerVersion, "0.1.0");
+});
+
+test("getDilithiaProvider throws when provider is missing", () => {
+  removeMockProvider();
+  assert.throws(() => getDilithiaProvider(), {
+    message: /Dilithia Wallet provider not found/,
+  });
+});
+
+// ── Connection & Permissions ─────────────────────────────────────────
+
+test("connect without permissions returns default result", async () => {
+  installMockProvider();
+  const result = await connect();
+  assert.equal(result.address, "dili1abc");
+  assert.equal(result.networkId, "dilithia-devnet");
+  assert.equal(result.chainId, "dilithia-devnet-local");
+  assert.equal(result.mode, "mldsa65");
+  assert.deepEqual(result.permissions, []);
+});
+
+test("connect with permissions passes them through", async () => {
+  installMockProvider();
+  const result = await connect(["dilithia_signPayload", "dilithia_sendTransaction"]);
+  assert.deepEqual(result.permissions, ["dilithia_signPayload", "dilithia_sendTransaction"]);
+});
+
+test("requestPermissions returns granted permissions", async () => {
+  installMockProvider();
+  const granted = await requestPermissions(["dilithia_signPayload"]);
+  assert.deepEqual(granted, ["dilithia_signPayload"]);
+});
+
+test("permissions returns current permissions", async () => {
+  installMockProvider();
+  const perms = await permissions();
+  assert.deepEqual(perms, ["dilithia_signPayload", "dilithia_sendTransaction"]);
+});
+
+test("disconnect resolves without error", async () => {
+  installMockProvider();
+  await assert.doesNotReject(() => disconnect());
+});
+
+test("switchChain returns connection result with new chainId", async () => {
+  installMockProvider();
+  const result = await switchChain("dilithia-testnet-1");
+  assert.equal(result.chainId, "dilithia-testnet-1");
+  assert.equal(result.networkId, "dilithia-testnet");
+});
+
+test("addChain resolves without error", async () => {
+  installMockProvider();
+  await assert.doesNotReject(() =>
+    addChain({
+      chainId: "dilithia-custom-1",
+      rpcUrl: "http://localhost:3000/rpc",
+      networkLabel: "Custom Net",
+    }),
+  );
+});
+
+// ── Account Info ─────────────────────────────────────────────────────
+
+test("getPublicKey returns the public key string", async () => {
+  installMockProvider();
+  const pk = await getPublicKey();
+  assert.equal(pk, "pk_mldsa65_abc123");
+});
+
+test("accounts returns list of addresses", async () => {
+  installMockProvider();
+  const accts = await accounts();
+  assert.deepEqual(accts, ["dili1abc", "dili1def"]);
+});
+
+// ── Signing ──────────────────────────────────────────────────────────
+
+test("signMessage returns signed message with algorithm", async () => {
+  installMockProvider();
+  const signed = await signMessage("hello world");
+  assert.equal(signed.message, "hello world");
+  assert.equal(signed.algorithm, "mldsa65");
+  assert.equal(signed.address, "dili1abc");
+  assert.equal(signed.publicKey, "pk_mldsa65_abc123");
+  assert.equal(signed.signature, "sig_mldsa65_deadbeef");
+});
+
+test("buildOwnershipProof returns proof with challenge", async () => {
+  installMockProvider();
+  const proof = await buildOwnershipProof("challenge-xyz");
+  assert.equal(proof.kind, "dilithia.ownership_proof");
+  assert.equal(proof.challenge, "challenge-xyz");
+});
+
+test("signPayload without paymaster signs the payload", async () => {
+  installMockProvider();
+  const signed = await signPayload({ action: "mint", amount: 100 });
+  assert.equal(signed.algorithm, "mldsa65");
+  assert.deepEqual(signed.payload, { action: "mint", amount: 100 });
+  assert.equal(signed.payload_json, JSON.stringify({ action: "mint", amount: 100 }));
+  assert.equal(signed.signature, "sig_payload_abc");
+});
+
+test("signPayload with paymaster includes paymaster in request", async () => {
+  installMockProvider();
+  const signed = await signPayload({ action: "mint" }, { paymaster: "dili1sponsor" });
+  assert.equal(signed.algorithm, "mldsa65");
+  assert.deepEqual(signed.payload, { action: "mint" });
+});
+
+// ── Transactions ─────────────────────────────────────────────────────
+
+test("sendTransaction without paymaster returns accepted result", async () => {
+  installMockProvider();
+  const result = await sendTransaction({ to: "dili1dest", value: 500 });
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_hash_abc123");
+});
+
+test("sendTransaction with paymaster passes paymaster through", async () => {
+  installMockProvider();
+  const result = await sendTransaction({ to: "dili1dest" }, { paymaster: "dili1sponsor" });
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_hash_abc123");
+});
+
+test("callContract without paymaster returns transaction result", async () => {
+  installMockProvider();
+  const result = await callContract("dili1token", "mint", { amount: 100 });
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("callContract with paymaster passes paymaster through", async () => {
+  installMockProvider();
+  const result = await callContract("dili1token", "mint", { amount: 100 }, { paymaster: "dili1sponsor" });
+  assert.equal(result.accepted, true);
+});
+
+test("transfer without paymaster delegates to callContract", async () => {
+  installMockProvider();
+  const result = await transfer("dili1dest", 500);
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("transfer with paymaster passes paymaster through", async () => {
+  installMockProvider();
+  const result = await transfer("dili1dest", 500, { paymaster: "dili1sponsor" });
+  assert.equal(result.accepted, true);
+});
+
+// ── Events ───────────────────────────────────────────────────────────
+
+test("on subscribes to events and returns unsubscribe function", () => {
+  const listeners = installMockProvider();
+  let seen = null;
+  const unsubscribe = on("chainChanged", (detail) => {
+    seen = detail;
+  });
+
+  listeners.get("chainChanged").forEach((handler) => handler("dilithia-next"));
+  assert.equal(seen, "dilithia-next");
+
+  unsubscribe();
+  assert.equal(listeners.get("chainChanged").size, 0);
+});
+
+test("on supports multiple event types", () => {
+  const listeners = installMockProvider();
+  let accountSeen = null;
+  let disconnectSeen = null;
+
+  on("accountsChanged", (detail) => {
+    accountSeen = detail;
+  });
+  on("disconnect", (detail) => {
+    disconnectSeen = detail;
+  });
+
+  listeners.get("accountsChanged").forEach((h) => h(["dili1new"]));
+  listeners.get("disconnect").forEach((h) => h("user_initiated"));
+
+  assert.deepEqual(accountSeen, ["dili1new"]);
+  assert.equal(disconnectSeen, "user_initiated");
+});
+
+// ── Shielded Pool (ZK) ──────────────────────────────────────────────
+
+test("shieldedDeposit without paymaster returns commitment and txHash", async () => {
+  installMockProvider();
+  const result = await shieldedDeposit(1000);
+  assert.equal(result.commitment, "commit_poseidon_abc");
+  assert.equal(result.txHash, "tx_shield_dep_1");
+});
+
+test("shieldedDeposit with paymaster passes paymaster through", async () => {
+  installMockProvider();
+  const result = await shieldedDeposit(1000, { paymaster: "dili1sponsor" });
+  assert.equal(result.commitment, "commit_poseidon_abc");
+  assert.equal(result.txHash, "tx_shield_dep_1");
+});
+
+test("shieldedWithdraw without paymaster returns nullifier, proof, txHash", async () => {
+  installMockProvider();
+  const result = await shieldedWithdraw(0, 500, "dili1recipient");
+  assert.equal(result.nullifier, "null_abc123");
+  assert.equal(result.proof, "stark_proof_abc");
+  assert.equal(result.txHash, "tx_shield_wd_1");
+});
+
+test("shieldedWithdraw with paymaster passes paymaster through", async () => {
+  installMockProvider();
+  const result = await shieldedWithdraw(0, 500, "dili1recipient", { paymaster: "dili1sponsor" });
+  assert.equal(result.nullifier, "null_abc123");
+  assert.equal(result.txHash, "tx_shield_wd_1");
+});
+
+test("shieldedComplianceProof returns proof and public inputs", async () => {
+  installMockProvider();
+  const result = await shieldedComplianceProof("not_on_sanctions", { jurisdiction: "US" });
+  assert.equal(result.proof, "compliance_proof_abc");
+  assert.equal(result.publicInputs, "inputs_abc");
+});
+
+// ── Layer 1 Error Cases ─────────────────────────────────────────────
+
+test("connect throws when provider is not available", async () => {
+  removeMockProvider();
+  await assert.rejects(() => connect(), {
+    message: /Dilithia Wallet provider not found/,
+  });
+});
+
+test("sendTransaction throws when provider is not available", async () => {
+  removeMockProvider();
+  await assert.rejects(() => sendTransaction({ to: "dili1dest" }), {
+    message: /Dilithia Wallet provider not found/,
+  });
+});
+
+test("on throws when provider is not available", () => {
+  removeMockProvider();
+  assert.throws(() => on("chainChanged", () => {}), {
+    message: /Dilithia Wallet provider not found/,
+  });
+});
+
+test("shieldedDeposit throws when provider is not available", async () => {
+  removeMockProvider();
+  await assert.rejects(() => shieldedDeposit(1000), {
+    message: /Dilithia Wallet provider not found/,
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 2: CHAIN CLIENT TESTS
+// ═══════════════════════════════════════════════════════════════════════
+
+const RPC_URL = "http://127.0.0.1:8000/rpc";
+const BASE_URL = "http://127.0.0.1:8000";
+
+function installMockFetch(handler) {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const result = await handler(String(url), init);
+    return result;
+  };
+  return () => {
+    globalThis.fetch = originalFetch;
+  };
+}
+
+function jsonResponse(data, ok = true, status = 200) {
+  return {
+    ok,
+    status,
+    json: async () => data,
+    text: async () => JSON.stringify(data),
+  };
+}
+
+function textResponse(text, ok = false, status = 404) {
+  return {
+    ok,
+    status,
+    json: async () => { throw new Error("not json"); },
+    text: async () => text,
+  };
+}
+
+// ── Construction ─────────────────────────────────────────────────────
+
+test("createChainClient returns a ChainClient instance", () => {
+  const client = createChainClient(RPC_URL);
+  assert.ok(client instanceof ChainClient);
+});
+
+test("ChainClient strips trailing slashes from rpcUrl", () => {
+  const client = new ChainClient("http://127.0.0.1:8000/rpc///");
+  assert.equal(client.rpcUrl, "http://127.0.0.1:8000/rpc");
+});
+
+test("ChainClient derives baseUrl from rpcUrl", () => {
+  const client = new ChainClient(RPC_URL);
+  assert.equal(client.baseUrl, BASE_URL);
+});
+
+// ── getBalance ───────────────────────────────────────────────────────
+
+test("ChainClient.getBalance fetches balance via GET", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url === `${BASE_URL}/rpc/balance/dili1abc`) {
+      return jsonResponse({ balance: "1000000", address: "dili1abc" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const bal = await client.getBalance("dili1abc");
+    assert.equal(bal.balance, "1000000");
+    assert.equal(bal.address, "dili1abc");
+  } finally {
+    restore();
+  }
+});
+
+// ── getNonce ─────────────────────────────────────────────────────────
+
+test("ChainClient.getNonce fetches nonce via GET", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url === `${BASE_URL}/rpc/nonce/dili1abc`) {
+      return jsonResponse({ next_nonce: 7, address: "dili1abc" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const nonce = await client.getNonce("dili1abc");
+    assert.equal(nonce.next_nonce, 7);
+    assert.equal(nonce.address, "dili1abc");
+  } finally {
+    restore();
+  }
+});
+
+// ── getNetworkInfo ───────────────────────────────────────────────────
+
+test("ChainClient.getNetworkInfo calls qsc_head RPC and returns info", async () => {
+  const restore = installMockFetch(async (url, init) => {
+    if (url === RPC_URL && init?.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (body.method === "qsc_head") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            chain_id: "dilithia-devnet-local",
+            height: 42000,
+            base_fee: 100,
+            network_id: "dilithia-devnet",
+            network_label: "Dilithia Devnet",
+          },
+        });
+      }
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const info = await client.getNetworkInfo();
+    assert.equal(info.chainId, "dilithia-devnet-local");
+    assert.equal(info.blockHeight, 42000);
+    assert.equal(info.baseFee, 100);
+    assert.equal(info.networkId, "dilithia-devnet");
+    assert.equal(info.networkLabel, "Dilithia Devnet");
+  } finally {
+    restore();
+  }
+});
+
+// ── chainId ──────────────────────────────────────────────────────────
+
+test("ChainClient.chainId returns chainId from getNetworkInfo", async () => {
+  const restore = installMockFetch(async (url, init) => {
+    if (url === RPC_URL && init?.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (body.method === "qsc_head") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            chain_id: "dilithia-devnet-local",
+            height: 42000,
+            base_fee: 100,
+            network_id: "dilithia-devnet",
+          },
+        });
+      }
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const id = await client.chainId();
+    assert.equal(id, "dilithia-devnet-local");
+  } finally {
+    restore();
+  }
+});
+
+// ── queryContract ────────────────────────────────────────────────────
+
+test("ChainClient.queryContract fetches via GET with encoded params", async () => {
+  let capturedUrl = null;
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`)) {
+      capturedUrl = url;
+      return jsonResponse({ value: 42, contract: "dili1token", method: "balanceOf" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const result = await client.queryContract("dili1token", "balanceOf", { owner: "dili1abc" });
+    assert.equal(result.value, 42);
+    assert.equal(result.contract, "dili1token");
+    assert.equal(result.method, "balanceOf");
+    assert.ok(capturedUrl.includes("contract=dili1token"));
+    assert.ok(capturedUrl.includes("method=balanceOf"));
+  } finally {
+    restore();
+  }
+});
+
+// ── simulateCall ─────────────────────────────────────────────────────
+
+test("ChainClient.simulateCall sends qsc_simulate RPC", async () => {
+  const restore = installMockFetch(async (url, init) => {
+    if (url === RPC_URL && init?.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (body.method === "qsc_simulate") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: { success: true, gas_used: 12500 },
+        });
+      }
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const result = await client.simulateCall({ to: "dili1contract", method: "ping" });
+    assert.equal(result.success, true);
+    assert.equal(result.gas_used, 12500);
+  } finally {
+    restore();
+  }
+});
+
+// ── estimateGas ──────────────────────────────────────────────────────
+
+test("ChainClient.estimateGas sends qsc_estimateGas RPC", async () => {
+  const restore = installMockFetch(async (url, init) => {
+    if (url === RPC_URL && init?.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (body.method === "qsc_estimateGas") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: { gasLimit: 50000, baseFee: 100, estimatedCost: 5000000 },
+        });
+      }
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const est = await client.estimateGas({ to: "dili1contract", method: "transfer" });
+    assert.equal(est.gasLimit, 50000);
+    assert.equal(est.baseFee, 100);
+    assert.equal(est.estimatedCost, 5000000);
+  } finally {
+    restore();
+  }
+});
+
+// ── getReceipt ───────────────────────────────────────────────────────
+
+test("ChainClient.getReceipt fetches receipt via GET", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url === `${BASE_URL}/rpc/receipt/tx_abc`) {
+      return jsonResponse({
+        txHash: "tx_abc",
+        blockHeight: 42001,
+        status: "confirmed",
+        gasUsed: 21000,
+        feePaid: 2100000,
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const receipt = await client.getReceipt("tx_abc");
+    assert.equal(receipt.txHash, "tx_abc");
+    assert.equal(receipt.blockHeight, 42001);
+    assert.equal(receipt.status, "confirmed");
+    assert.equal(receipt.gasUsed, 21000);
+    assert.equal(receipt.feePaid, 2100000);
+  } finally {
+    restore();
+  }
+});
+
+// ── waitForReceipt ───────────────────────────────────────────────────
+
+test("ChainClient.waitForReceipt returns receipt on first attempt", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url === `${BASE_URL}/rpc/receipt/tx_abc`) {
+      return jsonResponse({
+        txHash: "tx_abc",
+        blockHeight: 42001,
+        status: "confirmed",
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const receipt = await client.waitForReceipt("tx_abc", 3, 10);
+    assert.equal(receipt.txHash, "tx_abc");
+    assert.equal(receipt.status, "confirmed");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.waitForReceipt retries then succeeds", async () => {
+  let attempts = 0;
+  const restore = installMockFetch(async (url) => {
+    if (url === `${BASE_URL}/rpc/receipt/tx_pending`) {
+      attempts++;
+      if (attempts < 3) {
+        return textResponse("not found", false, 404);
+      }
+      return jsonResponse({
+        txHash: "tx_pending",
+        blockHeight: 42002,
+        status: "confirmed",
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const receipt = await client.waitForReceipt("tx_pending", 5, 10);
+    assert.equal(receipt.txHash, "tx_pending");
+    assert.equal(receipt.status, "confirmed");
+    assert.equal(attempts, 3);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.waitForReceipt throws after max attempts", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.includes("/rpc/receipt/")) {
+      return textResponse("not found", false, 404);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    await assert.rejects(() => client.waitForReceipt("tx_missing", 2, 10), {
+      message: /Receipt not found after 2 attempts for tx tx_missing/,
+    });
+  } finally {
+    restore();
+  }
+});
+
+// ── getTransactionHistory ────────────────────────────────────────────
+
+test("ChainClient.getTransactionHistory fetches history via GET", async () => {
+  let capturedUrl = null;
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/rpc/history/`)) {
+      capturedUrl = url;
+      return jsonResponse([
+        { txHash: "tx_hist_1", blockHeight: 41999, status: "confirmed" },
+        { txHash: "tx_hist_2", blockHeight: 42000, status: "confirmed" },
+      ]);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const history = await client.getTransactionHistory("dili1abc");
+    assert.equal(history.length, 2);
+    assert.equal(history[0].txHash, "tx_hist_1");
+    assert.equal(history[1].txHash, "tx_hist_2");
+    assert.ok(capturedUrl.includes("limit=20"));
+    assert.ok(capturedUrl.includes("offset=0"));
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.getTransactionHistory respects limit and offset", async () => {
+  let capturedUrl = null;
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/rpc/history/`)) {
+      capturedUrl = url;
+      return jsonResponse([{ txHash: "tx_hist_3" }]);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    await client.getTransactionHistory("dili1abc", 10, 5);
+    assert.ok(capturedUrl.includes("limit=10"));
+    assert.ok(capturedUrl.includes("offset=5"));
+  } finally {
+    restore();
+  }
+});
+
+// ── getCommitmentRoot ────────────────────────────────────────────────
+
+test("ChainClient.getCommitmentRoot queries shielded contract", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`)) {
+      assert.ok(url.includes("contract=shielded"));
+      assert.ok(url.includes("method=commitment_root"));
+      return jsonResponse({ root: "root_abc123" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const root = await client.getCommitmentRoot();
+    assert.equal(root, "root_abc123");
+  } finally {
+    restore();
+  }
+});
+
+// ── isNullifierSpent ─────────────────────────────────────────────────
+
+test("ChainClient.isNullifierSpent returns true when spent", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`)) {
+      assert.ok(url.includes("contract=shielded"));
+      assert.ok(url.includes("method=is_nullifier_spent"));
+      return jsonResponse({ spent: true });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const spent = await client.isNullifierSpent("null_abc123");
+    assert.equal(spent, true);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.isNullifierSpent returns false when not spent", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`)) {
+      return jsonResponse({ spent: false });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const spent = await client.isNullifierSpent("null_xyz");
+    assert.equal(spent, false);
+  } finally {
+    restore();
+  }
+});
+
+// ── Layer 2 Error Cases ─────────────────────────────────────────────
+
+test("ChainClient.rpc throws on JSON-RPC error response", async () => {
+  const restore = installMockFetch(async (url, init) => {
+    if (url === RPC_URL && init?.method === "POST") {
+      return jsonResponse({
+        jsonrpc: "2.0",
+        id: 1,
+        error: { code: -32601, message: "Method not found" },
+      });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    await assert.rejects(() => client.simulateCall({ to: "dili1x" }), {
+      message: /Method not found/,
+    });
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.get throws on non-ok HTTP response", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.includes("/rpc/balance/")) {
+      return textResponse("account not found", false, 404);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    await assert.rejects(() => client.getBalance("dili1unknown"), {
+      message: /HTTP 404: account not found/,
+    });
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.get throws on HTTP 500", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.includes("/rpc/nonce/")) {
+      return textResponse("internal server error", false, 500);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    await assert.rejects(() => client.getNonce("dili1abc"), {
+      message: /HTTP 500: internal server error/,
+    });
+  } finally {
+    restore();
+  }
+});

@@ -1,0 +1,37 @@
+{
+  "name": "@dilithia/browser-sdk",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Browser SDK for dapps integrating with the Dilithia Wallet extension.",
+  "license": "MIT OR Apache-2.0",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dilithia/browser-sdk.git"
+  },
+  "homepage": "https://github.com/dilithia/browser-sdk",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test ./test/*.test.mjs",
+    "pack:local": "npm pack"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  }
+}
