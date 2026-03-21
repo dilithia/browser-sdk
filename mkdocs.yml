@@ -7,13 +7,13 @@ theme:
   name: material
   palette:
     - scheme: default
-      primary: deep orange
+      primary: orange
       accent: orange
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - scheme: slate
-      primary: deep orange
+      primary: orange
       accent: orange
       toggle:
         icon: material/brightness-4
