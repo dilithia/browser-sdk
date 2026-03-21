@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
+  BrowserSdkError,
+  ProviderNotFoundError,
   hasDilithiaProvider,
   getDilithiaProvider,
   connect,
@@ -22,9 +25,15 @@ import {
   shieldedDeposit,
   shieldedWithdraw,
   shieldedComplianceProof,
+  WalletClient,
+  createWalletClient,
   ChainClient,
   createChainClient,
 } from "../dist/index.js";
+
+const QSC_RS_FIXTURES = JSON.parse(
+  readFileSync(new URL("./fixtures/qsc-rs-responses.json", import.meta.url), "utf8"),
+);
 
 // ═══════════════════════════════════════════════════════════════════════
 // LAYER 1: WALLET TESTS
@@ -172,7 +181,13 @@ test("getDilithiaProvider throws when provider is missing", () => {
   removeMockProvider();
   assert.throws(() => getDilithiaProvider(), {
     message: /Dilithia Wallet provider not found/,
+    name: "ProviderNotFoundError",
   });
+});
+
+test("createWalletClient returns a WalletClient instance", () => {
+  const client = createWalletClient();
+  assert.ok(client instanceof WalletClient);
 });
 
 // ── Connection & Permissions ─────────────────────────────────────────
@@ -398,6 +413,7 @@ test("connect throws when provider is not available", async () => {
   removeMockProvider();
   await assert.rejects(() => connect(), {
     message: /Dilithia Wallet provider not found/,
+    name: "ProviderNotFoundError",
   });
 });
 
@@ -405,6 +421,7 @@ test("sendTransaction throws when provider is not available", async () => {
   removeMockProvider();
   await assert.rejects(() => sendTransaction({ to: "dili1dest" }), {
     message: /Dilithia Wallet provider not found/,
+    name: "ProviderNotFoundError",
   });
 });
 
@@ -412,6 +429,7 @@ test("on throws when provider is not available", () => {
   removeMockProvider();
   assert.throws(() => on("chainChanged", () => {}), {
     message: /Dilithia Wallet provider not found/,
+    name: "ProviderNotFoundError",
   });
 });
 
@@ -419,6 +437,7 @@ test("shieldedDeposit throws when provider is not available", async () => {
   removeMockProvider();
   await assert.rejects(() => shieldedDeposit(1000), {
     message: /Dilithia Wallet provider not found/,
+    name: "ProviderNotFoundError",
   });
 });
 
@@ -479,7 +498,7 @@ test("ChainClient derives baseUrl from rpcUrl", () => {
 
 test("ChainClient.getBalance fetches balance via GET", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url === `${BASE_URL}/rpc/balance/dili1abc`) {
+    if (url === `${BASE_URL}/balance/dili1abc`) {
       return jsonResponse({ balance: "1000000", address: "dili1abc" });
     }
     throw new Error(`unexpected fetch: ${url}`);
@@ -496,18 +515,17 @@ test("ChainClient.getBalance fetches balance via GET", async () => {
 
 // ── getNonce ─────────────────────────────────────────────────────────
 
-test("ChainClient.getNonce fetches nonce via GET", async () => {
+test("ChainClient.getNonce fetches and normalizes nonce via GET", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url === `${BASE_URL}/rpc/nonce/dili1abc`) {
-      return jsonResponse({ next_nonce: 7, address: "dili1abc" });
+    if (url === `${BASE_URL}/nonce/dili1abc`) {
+      return jsonResponse({ next_nonce: 7 });
     }
     throw new Error(`unexpected fetch: ${url}`);
   });
   try {
     const client = createChainClient(RPC_URL);
     const nonce = await client.getNonce("dili1abc");
-    assert.equal(nonce.next_nonce, 7);
-    assert.equal(nonce.address, "dili1abc");
+    assert.equal(nonce, 7);
   } finally {
     restore();
   }
@@ -523,13 +541,21 @@ test("ChainClient.getNetworkInfo calls qsc_head RPC and returns info", async () 
         return jsonResponse({
           jsonrpc: "2.0",
           id: 1,
-          result: {
-            chain_id: "dilithia-devnet-local",
-            height: 42000,
-            base_fee: 100,
-            network_id: "dilithia-devnet",
-            network_label: "Dilithia Devnet",
-          },
+          result: QSC_RS_FIXTURES.head,
+        });
+      }
+      if (body.method === "qsc_chain") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: QSC_RS_FIXTURES.chain,
+        });
+      }
+      if (body.method === "qsc_baseFee") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: QSC_RS_FIXTURES.baseFee,
         });
       }
     }
@@ -541,8 +567,8 @@ test("ChainClient.getNetworkInfo calls qsc_head RPC and returns info", async () 
     assert.equal(info.chainId, "dilithia-devnet-local");
     assert.equal(info.blockHeight, 42000);
     assert.equal(info.baseFee, 100);
-    assert.equal(info.networkId, "dilithia-devnet");
-    assert.equal(info.networkLabel, "Dilithia Devnet");
+    assert.equal(info.networkId, "dilithia-devnet-local");
+    assert.equal(info.networkLabel, null);
   } finally {
     restore();
   }
@@ -559,10 +585,26 @@ test("ChainClient.chainId returns chainId from getNetworkInfo", async () => {
           jsonrpc: "2.0",
           id: 1,
           result: {
-            chain_id: "dilithia-devnet-local",
             height: 42000,
+            base_fee: 95,
+          },
+        });
+      }
+      if (body.method === "qsc_chain") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
+            chain_id: "dilithia-devnet-local",
+          },
+        });
+      }
+      if (body.method === "qsc_baseFee") {
+        return jsonResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: {
             base_fee: 100,
-            network_id: "dilithia-devnet",
           },
         });
       }
@@ -585,7 +627,7 @@ test("ChainClient.queryContract fetches via GET with encoded params", async () =
   const restore = installMockFetch(async (url) => {
     if (url.startsWith(`${BASE_URL}/query?`)) {
       capturedUrl = url;
-      return jsonResponse({ value: 42, contract: "dili1token", method: "balanceOf" });
+      return jsonResponse({ ok: true, result: { value: 42, contract: "dili1token", method: "balanceOf" } });
     }
     throw new Error(`unexpected fetch: ${url}`);
   });
@@ -634,11 +676,11 @@ test("ChainClient.estimateGas sends qsc_estimateGas RPC", async () => {
   const restore = installMockFetch(async (url, init) => {
     if (url === RPC_URL && init?.method === "POST") {
       const body = JSON.parse(init.body);
-      if (body.method === "qsc_estimateGas") {
+      if (body.method === "qsc_gasEstimate") {
         return jsonResponse({
           jsonrpc: "2.0",
           id: 1,
-          result: { gasLimit: 50000, baseFee: 100, estimatedCost: 5000000 },
+          result: { gas_limit: 50000, base_fee: 100, estimated_cost: 5000000 },
         });
       }
     }
@@ -659,13 +701,10 @@ test("ChainClient.estimateGas sends qsc_estimateGas RPC", async () => {
 
 test("ChainClient.getReceipt fetches receipt via GET", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url === `${BASE_URL}/rpc/receipt/tx_abc`) {
+    if (url === `${BASE_URL}/receipt/tx_abc`) {
       return jsonResponse({
-        txHash: "tx_abc",
-        blockHeight: 42001,
-        status: "confirmed",
-        gasUsed: 21000,
-        feePaid: 2100000,
+        ...QSC_RS_FIXTURES.receipt_snake_case,
+        tx_hash: "tx_abc",
       });
     }
     throw new Error(`unexpected fetch: ${url}`);
@@ -683,14 +722,35 @@ test("ChainClient.getReceipt fetches receipt via GET", async () => {
   }
 });
 
+test("ChainClient.getReceipt normalizes camelCase receipt payloads", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url === `${BASE_URL}/receipt/tx_fixture_2`) {
+      return jsonResponse(QSC_RS_FIXTURES.receipt_camel_case);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const receipt = await client.getReceipt("tx_fixture_2");
+    assert.equal(receipt.txHash, "tx_fixture_2");
+    assert.equal(receipt.blockHeight, 42002);
+    assert.equal(receipt.status, "reverted");
+    assert.equal(receipt.gasUsed, 31000);
+    assert.equal(receipt.feePaid, 3100000);
+    assert.equal(receipt.error, "execution reverted");
+  } finally {
+    restore();
+  }
+});
+
 // ── waitForReceipt ───────────────────────────────────────────────────
 
 test("ChainClient.waitForReceipt returns receipt on first attempt", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url === `${BASE_URL}/rpc/receipt/tx_abc`) {
+    if (url === `${BASE_URL}/receipt/tx_abc`) {
       return jsonResponse({
-        txHash: "tx_abc",
-        blockHeight: 42001,
+        tx_hash: "tx_abc",
+        block_height: 42001,
         status: "confirmed",
       });
     }
@@ -709,14 +769,14 @@ test("ChainClient.waitForReceipt returns receipt on first attempt", async () => 
 test("ChainClient.waitForReceipt retries then succeeds", async () => {
   let attempts = 0;
   const restore = installMockFetch(async (url) => {
-    if (url === `${BASE_URL}/rpc/receipt/tx_pending`) {
+    if (url === `${BASE_URL}/receipt/tx_pending`) {
       attempts++;
       if (attempts < 3) {
         return textResponse("not found", false, 404);
       }
       return jsonResponse({
-        txHash: "tx_pending",
-        blockHeight: 42002,
+        tx_hash: "tx_pending",
+        block_height: 42002,
         status: "confirmed",
       });
     }
@@ -735,7 +795,7 @@ test("ChainClient.waitForReceipt retries then succeeds", async () => {
 
 test("ChainClient.waitForReceipt throws after max attempts", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url.includes("/rpc/receipt/")) {
+    if (url.includes("/receipt/")) {
       return textResponse("not found", false, 404);
     }
     throw new Error(`unexpected fetch: ${url}`);
@@ -752,26 +812,113 @@ test("ChainClient.waitForReceipt throws after max attempts", async () => {
 
 // ── getTransactionHistory ────────────────────────────────────────────
 
-test("ChainClient.getTransactionHistory fetches history via GET", async () => {
+test("ChainClient.getTransactionHistory returns a page of tx hashes", async () => {
   let capturedUrl = null;
   const restore = installMockFetch(async (url) => {
-    if (url.startsWith(`${BASE_URL}/rpc/history/`)) {
+    if (url.startsWith(`${BASE_URL}/address/dili1abc/txs?`)) {
       capturedUrl = url;
-      return jsonResponse([
-        { txHash: "tx_hist_1", blockHeight: 41999, status: "confirmed" },
-        { txHash: "tx_hist_2", blockHeight: 42000, status: "confirmed" },
-      ]);
+      return jsonResponse({
+        ...QSC_RS_FIXTURES.address_txs,
+        address: "dili1abc",
+        tx_hashes: ["tx_hist_1", "tx_hist_2"],
+        next_cursor: 2,
+      });
     }
     throw new Error(`unexpected fetch: ${url}`);
   });
   try {
     const client = createChainClient(RPC_URL);
     const history = await client.getTransactionHistory("dili1abc");
-    assert.equal(history.length, 2);
-    assert.equal(history[0].txHash, "tx_hist_1");
-    assert.equal(history[1].txHash, "tx_hist_2");
+    assert.equal(history.address, "dili1abc");
+    assert.equal(history.count, 2);
+    assert.equal(history.nextCursor, 2);
+    assert.deepEqual(history.txHashes, ["tx_hist_1", "tx_hist_2"]);
     assert.ok(capturedUrl.includes("limit=20"));
-    assert.ok(capturedUrl.includes("offset=0"));
+    assert.ok(capturedUrl.includes("cursor=0"));
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.queryContract handles qsc-rs ok/result envelopes", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`)) {
+      return jsonResponse(QSC_RS_FIXTURES.query_ok_envelope);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const result = await client.queryContract("token", "balance_of", {
+      owner: "dili1fixture",
+    });
+    assert.deepEqual(result, QSC_RS_FIXTURES.query_ok_envelope.result);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.queryContract also accepts raw payload responses", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`)) {
+      return jsonResponse(QSC_RS_FIXTURES.query_raw_payload);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const result = await client.queryContract("shielded", "commitment_root");
+    assert.deepEqual(result, QSC_RS_FIXTURES.query_raw_payload);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient compatibility fixture matches qsc-rs response shapes", async () => {
+  const restore = installMockFetch(async (url, init) => {
+    if (url === RPC_URL && init?.method === "POST") {
+      const body = JSON.parse(init.body);
+      if (body.method === "qsc_head") {
+        return jsonResponse({ jsonrpc: "2.0", id: 1, result: QSC_RS_FIXTURES.head });
+      }
+      if (body.method === "qsc_chain") {
+        return jsonResponse({ jsonrpc: "2.0", id: 1, result: QSC_RS_FIXTURES.chain });
+      }
+      if (body.method === "qsc_baseFee") {
+        return jsonResponse({ jsonrpc: "2.0", id: 1, result: QSC_RS_FIXTURES.baseFee });
+      }
+      if (body.method === "qsc_gasEstimate") {
+        return jsonResponse({ jsonrpc: "2.0", id: 1, result: QSC_RS_FIXTURES.gas_estimate });
+      }
+    }
+    if (url === `${BASE_URL}/receipt/tx_fixture_1`) {
+      return jsonResponse(QSC_RS_FIXTURES.receipt_snake_case);
+    }
+    if (url === `${BASE_URL}/address/dili1fixture/txs?limit=25&cursor=7`) {
+      return jsonResponse(QSC_RS_FIXTURES.address_txs);
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const [network, estimate, receipt, history] = await Promise.all([
+      client.getNetworkInfo(),
+      client.estimateGas(),
+      client.getReceipt("tx_fixture_1"),
+      client.getTransactionHistory("dili1fixture", 25, 7),
+    ]);
+
+    assert.equal(network.chainId, "dilithia-devnet-local");
+    assert.equal(network.blockHeight, 42000);
+    assert.equal(network.baseFee, 100);
+    assert.deepEqual(estimate, {
+      gasLimit: 50000,
+      baseFee: 100,
+      estimatedCost: 5000000,
+    });
+    assert.equal(receipt.txHash, "tx_fixture_1");
+    assert.deepEqual(history.txHashes, ["tx_a", "tx_b"]);
+    assert.equal(history.nextCursor, 12);
   } finally {
     restore();
   }
@@ -780,17 +927,18 @@ test("ChainClient.getTransactionHistory fetches history via GET", async () => {
 test("ChainClient.getTransactionHistory respects limit and offset", async () => {
   let capturedUrl = null;
   const restore = installMockFetch(async (url) => {
-    if (url.startsWith(`${BASE_URL}/rpc/history/`)) {
+    if (url.startsWith(`${BASE_URL}/address/dili1abc/txs?`)) {
       capturedUrl = url;
-      return jsonResponse([{ txHash: "tx_hist_3" }]);
+      return jsonResponse({ address: "dili1abc", tx_hashes: ["tx_hist_3"], count: 1, next_cursor: 6 });
     }
     throw new Error(`unexpected fetch: ${url}`);
   });
   try {
     const client = createChainClient(RPC_URL);
-    await client.getTransactionHistory("dili1abc", 10, 5);
+    const page = await client.getTransactionHistory("dili1abc", 10, 5);
+    assert.equal(page.nextCursor, 6);
     assert.ok(capturedUrl.includes("limit=10"));
-    assert.ok(capturedUrl.includes("offset=5"));
+    assert.ok(capturedUrl.includes("cursor=5"));
   } finally {
     restore();
   }
@@ -867,9 +1015,10 @@ test("ChainClient.rpc throws on JSON-RPC error response", async () => {
   });
   try {
     const client = createChainClient(RPC_URL);
-    await assert.rejects(() => client.simulateCall({ to: "dili1x" }), {
-      message: /Method not found/,
-    });
+    await assert.rejects(
+      () => client.simulateCall({ to: "dili1x" }),
+      (error) => error instanceof BrowserSdkError && /Method not found/.test(error.message),
+    );
   } finally {
     restore();
   }
@@ -877,7 +1026,7 @@ test("ChainClient.rpc throws on JSON-RPC error response", async () => {
 
 test("ChainClient.get throws on non-ok HTTP response", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url.includes("/rpc/balance/")) {
+    if (url.includes("/balance/")) {
       return textResponse("account not found", false, 404);
     }
     throw new Error(`unexpected fetch: ${url}`);
@@ -894,7 +1043,7 @@ test("ChainClient.get throws on non-ok HTTP response", async () => {
 
 test("ChainClient.get throws on HTTP 500", async () => {
   const restore = installMockFetch(async (url) => {
-    if (url.includes("/rpc/nonce/")) {
+    if (url.includes("/nonce/")) {
       return textResponse("internal server error", false, 500);
     }
     throw new Error(`unexpected fetch: ${url}`);

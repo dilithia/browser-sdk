@@ -1,0 +1,57 @@
+{
+  "head": {
+    "height": 42000,
+    "hash": "0xabc",
+    "base_fee": 95,
+    "timestamp": 1740000000000
+  },
+  "chain": {
+    "chain_id": "dilithia-devnet-local",
+    "head_height": 42000
+  },
+  "baseFee": {
+    "base_fee": 100
+  },
+  "receipt_snake_case": {
+    "tx_hash": "tx_fixture_1",
+    "block_height": 42001,
+    "status": "confirmed",
+    "gas_used": 21000,
+    "fee_paid": 2100000,
+    "result": {
+      "ok": true
+    }
+  },
+  "receipt_camel_case": {
+    "txHash": "tx_fixture_2",
+    "blockHeight": 42002,
+    "status": "reverted",
+    "gasUsed": 31000,
+    "feePaid": 3100000,
+    "error": "execution reverted"
+  },
+  "address_txs": {
+    "address": "dili1fixture",
+    "tx_hashes": [
+      "tx_a",
+      "tx_b"
+    ],
+    "count": 2,
+    "next_cursor": 12
+  },
+  "query_ok_envelope": {
+    "ok": true,
+    "result": {
+      "owner": "dili1fixture",
+      "balance": "42"
+    }
+  },
+  "query_raw_payload": {
+    "root": "root_fixture_1"
+  },
+  "gas_estimate": {
+    "gas_limit": 50000,
+    "base_fee": 100,
+    "estimated_cost": 5000000
+  }
+}

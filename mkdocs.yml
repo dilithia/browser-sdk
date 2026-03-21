@@ -7,14 +7,14 @@ theme:
   name: material
   palette:
     - scheme: default
-      primary: deep purple
-      accent: teal
+      primary: deep orange
+      accent: orange
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - scheme: slate
-      primary: deep purple
-      accent: teal
+      primary: deep orange
+      accent: orange
       toggle:
         icon: material/brightness-4
         name: Switch to light mode

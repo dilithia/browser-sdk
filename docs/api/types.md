@@ -192,13 +192,13 @@ type BalanceResult = {
 
 ## Receipt
 
-Returned by [`ChainClient.getReceipt()`](chain-client.md#getreceipttxhash), [`ChainClient.waitForReceipt()`](chain-client.md#waitforreceipttxhash-maxattempts-delayms), and [`ChainClient.getTransactionHistory()`](chain-client.md#gettransactionhistoryaddress-limit-offset).
+Returned by [`ChainClient.getReceipt()`](chain-client.md#getreceipttxhash) and [`ChainClient.waitForReceipt()`](chain-client.md#waitforreceipttxhash-maxattempts-delayms).
 
 ```typescript
 type Receipt = {
   txHash: string;       // Transaction hash
   blockHeight: number;  // Block in which the tx was included
-  status: string;       // "success" or "failed"
+  status: string;       // Node status string
   result?: unknown;     // Execution result (if any)
   error?: string;       // Error message (if failed)
   gasUsed: number;      // Gas consumed
@@ -206,15 +206,27 @@ type Receipt = {
 };
 ```
 
+---
+
+## TransactionHistoryPage
+
+Returned by [`ChainClient.getTransactionHistory()`](chain-client.md#gettransactionhistoryaddress-limit-cursor).
+
+```typescript
+type TransactionHistoryPage = {
+  address: string;       // Queried account address
+  txHashes: string[];    // Transaction hashes for this page
+  count: number;         // Number of hashes in this page
+  nextCursor: number | null; // Cursor for the next page, if any
+};
+```
+
 | Field | Type | Description |
 |-------|------|-------------|
-| `txHash` | `string` | The transaction hash |
-| `blockHeight` | `number` | Block number where the transaction was included |
-| `status` | `string` | `"success"` or `"failed"` |
-| `result` | `unknown \| undefined` | Execution result, if any |
-| `error` | `string \| undefined` | Error message if the transaction failed |
-| `gasUsed` | `number` | Amount of gas consumed |
-| `feePaid` | `number` | Fee paid in DILI |
+| `address` | `string` | Account address used for the lookup. |
+| `txHashes` | `string[]` | Transaction hashes returned for the current page. |
+| `count` | `number` | Number of hashes returned in the current page. |
+| `nextCursor` | `number \| null` | Cursor to request the next page, or `null` if there is no next page. |
 
 ---
 
@@ -247,8 +259,8 @@ type NetworkInfo = {
   chainId: string;            // Chain ID
   blockHeight: number;        // Current block height
   baseFee: number;            // Current base fee
-  networkId: string;          // Network identifier
-  networkLabel: string | null; // Human-readable network name
+  networkId: string;          // Network identifier (currently mirrors chainId)
+  networkLabel: string | null; // Human-readable network name if available
 };
 ```
 
@@ -257,8 +269,8 @@ type NetworkInfo = {
 | `chainId` | `string` | Chain ID |
 | `blockHeight` | `number` | Current block height |
 | `baseFee` | `number` | Current base fee per gas unit |
-| `networkId` | `string` | Network identifier |
-| `networkLabel` | `string \| null` | Human-readable name, or `null` |
+| `networkId` | `string` | Network identifier, currently mirroring `chainId` |
+| `networkLabel` | `string \| null` | Human-readable name if exposed, otherwise `null` |
 
 ---
 

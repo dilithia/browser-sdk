@@ -63,18 +63,18 @@ console.log("Balance:", balance, "DILI");
 Get the current nonce for an account.
 
 ```typescript
-async getNonce(address: string): Promise<{ next_nonce: number }>
+async getNonce(address: string): Promise<number>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `address` | `string` | Account address |
 
-**Returns:** Object with `next_nonce`.
+**Returns:** The next nonce as a number.
 
 ```typescript
-const { next_nonce } = await chain.getNonce("dili1alice");
-console.log("Next nonce:", next_nonce);
+const nonce = await chain.getNonce("dili1alice");
+console.log("Next nonce:", nonce);
 ```
 
 ---
@@ -87,7 +87,8 @@ Get information about the current network.
 async getNetworkInfo(): Promise<NetworkInfo>
 ```
 
-**Returns:** [`NetworkInfo`](types.md#networkinfo) with chain ID, block height, base fee, network ID, and label.
+**Returns:** [`NetworkInfo`](types.md#networkinfo) derived from `qsc_chain`, `qsc_head`, and `qsc_baseFee`.
+Today `networkId` mirrors `chainId` and `networkLabel` is usually `null` unless a higher layer adds branding.
 
 ```typescript
 const info = await chain.getNetworkInfo();
@@ -133,7 +134,7 @@ async queryContract(
 | `method` | `string` | Method to call |
 | `args` | `Record<string, unknown>` *(optional)* | Method arguments |
 
-**Returns:** The return value from the contract method.
+**Returns:** The return value from the contract method. The client unwraps the `{ ok, result }` envelope returned by `qsc-rs` `/query`.
 
 ```typescript
 const totalSupply = await chain.queryContract("token", "totalSupply");
@@ -186,6 +187,8 @@ async estimateGas(call: Record<string, unknown>): Promise<GasEstimate>
 | `call` | `Record<string, unknown>` | The call to estimate |
 
 **Returns:** [`GasEstimate`](types.md#gasestimate) with `gasLimit`, `baseFee`, and `estimatedCost`.
+
+Note: this currently follows the node gas oracle (`qsc_gasEstimate`) and returns a network estimate, not a per-call execution trace.
 
 ```typescript
 const estimate = await chain.estimateGas({
@@ -258,7 +261,7 @@ const receipt = await chain.waitForReceipt(tx.txHash, 60, 1000);
 
 ---
 
-### `getTransactionHistory(address, limit?, offset?)`
+### `getTransactionHistory(address, limit?, cursor?)`
 
 Fetch transaction history for an account.
 
@@ -266,23 +269,21 @@ Fetch transaction history for an account.
 async getTransactionHistory(
   address: string,
   limit?: number,   // default: 20
-  offset?: number,  // default: 0
-): Promise<Receipt[]>
+  cursor?: number,  // default: 0
+): Promise<TransactionHistoryPage>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `address` | `string` | Account address |
 | `limit` | `number` *(optional)* | Number of records to return. Default `20`. |
-| `offset` | `number` *(optional)* | Pagination offset. Default `0`. |
+| `cursor` | `number` *(optional)* | Cursor for the next page. Default `0`. |
 
-**Returns:** Array of [`Receipt`](types.md#receipt) objects.
+**Returns:** A [`TransactionHistoryPage`](types.md#transactionhistorypage) with `txHashes`, `count`, and `nextCursor`.
 
 ```typescript
 const history = await chain.getTransactionHistory("dili1alice");
-for (const receipt of history) {
-  console.log(receipt.txHash, receipt.status, receipt.blockHeight);
-}
+console.log(history.txHashes, history.nextCursor);
 ```
 
 Paginated:

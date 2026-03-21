@@ -20,11 +20,9 @@ npm install @dilithia/browser-sdk
 
 ```typescript
 import {
+  createWalletClient,
   hasDilithiaProvider,
-  connect,
-  getBalance,
-  transfer,
-  waitForReceipt,
+  createChainClient,
 } from "@dilithia/browser-sdk";
 
 // 1. Detect the wallet extension
@@ -32,26 +30,79 @@ if (!hasDilithiaProvider()) {
   throw new Error("Please install the Dilithia Wallet extension.");
 }
 
-// 2. Connect and request permissions
-const session = await connect(["dilithia_signPayload", "dilithia_getBalance"]);
+// 2. Create the recommended wallet client
+const wallet = createWalletClient();
+
+// 3. Connect and request permissions
+const session = await wallet.connect(["dilithia_signPayload"]);
 console.log("Connected:", session.address, "on chain", session.chainId);
 
-// 3. Check balance
-const { balance } = await getBalance();
+// 4. Create a read-only chain client
+const chain = createChainClient(session.rpcUrl);
+
+// 5. Check balance
+const { balance } = await chain.getBalance(session.address);
 console.log("Balance:", balance);
 
-// 4. Transfer tokens
-const tx = await transfer("dili1recipient", 50);
+// 6. Transfer tokens
+const tx = await wallet.transfer("dili1recipient", 50);
 console.log("Submitted:", tx.txHash);
 
-// 5. Wait for confirmation
-const receipt = await waitForReceipt(tx.txHash);
+// 7. Wait for confirmation
+const receipt = await chain.waitForReceipt(tx.txHash);
 console.log("Confirmed at block", receipt.blockHeight, "| status:", receipt.status);
 ```
 
 ---
 
+## Recommended API Shape
+
+For most applications, the cleanest setup is:
+
+- `WalletClient` for wallet-facing operations such as `connect()`, `signMessage()`, `sendTransaction()`, and shielded flows.
+- `ChainClient` for read-only RPC and REST access such as balances, receipts, queries, history, and gas estimates.
+
+The package also exports flat convenience helpers such as `connect()` and `transfer()`. They are useful for quick scripts, but `createWalletClient()` and `createChainClient()` are the preferred long-lived API surface for apps and frameworks.
+
+---
+
 ## API Reference
+
+### Client Factories
+
+#### `createWalletClient()`
+
+Create a typed wallet-facing client.
+
+```typescript
+function createWalletClient(): WalletClient
+```
+
+```typescript
+const wallet = createWalletClient();
+const session = await wallet.connect();
+const signature = await wallet.signMessage("hello");
+```
+
+---
+
+#### `createChainClient(rpcUrl, options?)`
+
+Create a read-only client for node RPC and REST APIs.
+
+```typescript
+function createChainClient(
+  rpcUrl: string,
+  options?: ChainClientOptions,
+): ChainClient
+```
+
+```typescript
+const chain = createChainClient("http://127.0.0.1:8000/rpc");
+const network = await chain.getNetworkInfo();
+```
+
+---
 
 ### Provider Detection
 
@@ -192,26 +243,26 @@ function getPublicKey(): Promise<string>
 
 ---
 
-#### `getNonce(address?)`
+#### `ChainClient.getNonce(address)`
 
 Get the current nonce for an account.
 
 ```typescript
-function getNonce(address?: string): Promise<unknown>
+async getNonce(address: string): Promise<number>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `address` | `string` (optional) | Account address. Defaults to the connected account. |
+| `address` | `string` | Account address. |
 
 ---
 
-#### `chainId()`
+#### `ChainClient.chainId()`
 
 Get the current chain ID.
 
 ```typescript
-function chainId(): Promise<string>
+async chainId(): Promise<string>
 ```
 
 **Returns:** The chain ID string.
@@ -230,36 +281,38 @@ function accounts(): Promise<string[]>
 
 ---
 
-#### `getBalance(address?)`
+#### `ChainClient.getBalance(address)`
 
 Get the native token balance for an account.
 
 ```typescript
-function getBalance(address?: string): Promise<BalanceResult>
+async getBalance(address: string): Promise<BalanceResult>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `address` | `string` (optional) | Account address. Defaults to the connected account. |
+| `address` | `string` | Account address. |
 
 **Returns:** `BalanceResult` with `balance` and `address` fields.
 
 ```typescript
-const { balance, address } = await getBalance();
+const chain = createChainClient(session.rpcUrl);
+const { balance, address } = await chain.getBalance(session.address);
 console.log(`${address} holds ${balance} DILI`);
 ```
 
 ---
 
-#### `getNetworkInfo()`
+#### `ChainClient.getNetworkInfo()`
 
 Get information about the current network.
 
 ```typescript
-function getNetworkInfo(): Promise<NetworkInfo>
+async getNetworkInfo(): Promise<NetworkInfo>
 ```
 
-**Returns:** `NetworkInfo` with chain ID, block height, base fee, network ID, and label.
+**Returns:** `NetworkInfo` derived from `qsc_chain`, `qsc_head`, and `qsc_baseFee`.
+Today `networkId` mirrors `chainId` and `networkLabel` is usually `null` unless a higher layer adds branding.
 
 ---
 
@@ -330,22 +383,19 @@ const signed = await signPayload(
 
 ### Transactions
 
-#### `simulateCall(call, options?)`
+#### `ChainClient.simulateCall(call)`
 
 Simulate a contract call without submitting it to the network. Useful for previewing results or validating inputs.
 
 ```typescript
-function simulateCall(
+async simulateCall(
   call: Record<string, unknown>,
-  options?: TxOptions,
 ): Promise<unknown>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `call` | `Record<string, unknown>` | The call to simulate |
-| `options` | `TxOptions` (optional) | Transaction options (e.g., `{ paymaster }`) |
-
 **Returns:** The simulated result.
 
 ---
@@ -377,37 +427,37 @@ const result = await sendTransaction(
 
 ---
 
-#### `estimateGas(call, options?)`
+#### `ChainClient.estimateGas(call)`
 
 Estimate gas cost for a call before submitting.
 
 ```typescript
-function estimateGas(
+async estimateGas(
   call: Record<string, unknown>,
-  options?: TxOptions,
 ): Promise<GasEstimate>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `call` | `Record<string, unknown>` | The call to estimate |
-| `options` | `TxOptions` (optional) | Transaction options (e.g., `{ paymaster }`) |
-
 **Returns:** `GasEstimate` with `gasLimit`, `baseFee`, and `estimatedCost`.
 
+Note: this currently follows the node gas oracle (`qsc_gasEstimate`) and returns a network estimate, not a per-call execution trace.
+
 ```typescript
-const estimate = await estimateGas({ contract: "token", method: "transfer", args: { to: "dili1bob", amount: 100 } });
+const chain = createChainClient(session.rpcUrl);
+const estimate = await chain.estimateGas({ contract: "token", method: "transfer", args: { to: "dili1bob", amount: 100 } });
 console.log("Estimated cost:", estimate.estimatedCost);
 ```
 
 ---
 
-#### `getReceipt(txHash)`
+#### `ChainClient.getReceipt(txHash)`
 
 Fetch the receipt for a completed transaction.
 
 ```typescript
-function getReceipt(txHash: string): Promise<Receipt>
+async getReceipt(txHash: string): Promise<Receipt>
 ```
 
 | Parameter | Type | Description |
@@ -420,12 +470,12 @@ function getReceipt(txHash: string): Promise<Receipt>
 
 ---
 
-#### `waitForReceipt(txHash, maxAttempts?, delayMs?)`
+#### `ChainClient.waitForReceipt(txHash, maxAttempts?, delayMs?)`
 
 Poll for a transaction receipt until it appears or timeout.
 
 ```typescript
-function waitForReceipt(
+async waitForReceipt(
   txHash: string,
   maxAttempts?: number,  // default: 30
   delayMs?: number,      // default: 2000
@@ -443,9 +493,9 @@ function waitForReceipt(
 **Throws:** If the receipt is not found after `maxAttempts` attempts.
 
 ```typescript
-const receipt = await waitForReceipt(tx.txHash);
+const receipt = await chain.waitForReceipt(tx.txHash);
 // or with custom timeout (60 attempts, 1s apart = 60s max)
-const receipt = await waitForReceipt(tx.txHash, 60, 1000);
+const receipt = await chain.waitForReceipt(tx.txHash, 60, 1000);
 ```
 
 ---
@@ -486,12 +536,12 @@ const tx = await callContract(
 
 ---
 
-#### `queryContract(contract, method, args?)`
+#### `ChainClient.queryContract(contract, method, args?)`
 
 Query a contract (read-only). No signing, no gas cost.
 
 ```typescript
-function queryContract(
+async queryContract(
   contract: string,
   method: string,
   args?: Record<string, unknown>,
@@ -504,11 +554,12 @@ function queryContract(
 | `method` | `string` | Method to call |
 | `args` | `Record<string, unknown>` (optional) | Method arguments |
 
-**Returns:** The return value from the contract method.
+**Returns:** The return value from the contract method. The client unwraps the `{ ok, result }` envelope returned by `qsc-rs` `/query`.
 
 ```typescript
-const totalSupply = await queryContract("token", "totalSupply");
-const allowance = await queryContract("token", "allowance", { owner: "dili1alice", spender: "dili1dex" });
+const chain = createChainClient(session.rpcUrl);
+const totalSupply = await chain.queryContract("token", "totalSupply");
+const allowance = await chain.queryContract("token", "allowance", { owner: "dili1alice", spender: "dili1dex" });
 ```
 
 ---
@@ -535,30 +586,31 @@ function transfer(
 
 ```typescript
 const tx = await transfer("dili1bob", 100);
-const receipt = await waitForReceipt(tx.txHash);
+const chain = createChainClient(session.rpcUrl);
+const receipt = await chain.waitForReceipt(tx.txHash);
 ```
 
 ---
 
-#### `getTransactionHistory(address?, limit?, offset?)`
+#### `ChainClient.getTransactionHistory(address, limit?, cursor?)`
 
 Fetch transaction history for an account.
 
 ```typescript
-function getTransactionHistory(
-  address?: string,
+async getTransactionHistory(
+  address: string,
   limit?: number,   // default: 20
-  offset?: number,  // default: 0
-): Promise<Receipt[]>
+  cursor?: number,  // default: 0
+): Promise<TransactionHistoryPage>
 ```
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `address` | `string` (optional) | Account address. Defaults to the connected account. |
+| `address` | `string` | Account address. |
 | `limit` | `number` (optional) | Number of records to return. Default `20`. |
-| `offset` | `number` (optional) | Pagination offset. Default `0`. |
+| `cursor` | `number` (optional) | Cursor for the next page. Default `0`. |
 
-**Returns:** Array of `Receipt` objects.
+**Returns:** A `TransactionHistoryPage` with `txHashes`, `count`, and `nextCursor`. Use `getReceipt()` for full transaction details.
 
 ---
 
@@ -614,9 +666,10 @@ function shieldedDeposit(
 **Returns:** `ShieldedDepositResult` with `commitment` and `txHash`.
 
 ```typescript
+const chain = createChainClient(session.rpcUrl);
 const deposit = await shieldedDeposit(500);
 console.log("Commitment:", deposit.commitment);
-const receipt = await waitForReceipt(deposit.txHash);
+const receipt = await chain.waitForReceipt(deposit.txHash);
 ```
 
 ---
@@ -644,8 +697,9 @@ function shieldedWithdraw(
 **Returns:** `ShieldedWithdrawResult` with `nullifier`, `proof`, and `txHash`.
 
 ```typescript
+const chain = createChainClient(session.rpcUrl);
 const withdrawal = await shieldedWithdraw(0, 500, "dili1alice");
-const receipt = await waitForReceipt(withdrawal.txHash);
+const receipt = await chain.waitForReceipt(withdrawal.txHash);
 ```
 
 ---
@@ -765,7 +819,7 @@ type TransactionResult = {
 
 ### `BalanceResult`
 
-Returned by `getBalance()`.
+Returned by `ChainClient.getBalance()`.
 
 ```typescript
 type BalanceResult = {
@@ -776,13 +830,13 @@ type BalanceResult = {
 
 ### `Receipt`
 
-Returned by `getReceipt()`, `waitForReceipt()`, and `getTransactionHistory()`.
+Returned by `ChainClient.getReceipt()` and `ChainClient.waitForReceipt()`.
 
 ```typescript
 type Receipt = {
   txHash: string;      // Transaction hash
   blockHeight: number; // Block in which the tx was included
-  status: string;      // "success" or "failed"
+  status: string;      // Node status string
   result?: unknown;    // Execution result (if any)
   error?: string;      // Error message (if failed)
   gasUsed: number;     // Gas consumed
@@ -792,7 +846,7 @@ type Receipt = {
 
 ### `GasEstimate`
 
-Returned by `estimateGas()`.
+Returned by `ChainClient.estimateGas()`.
 
 ```typescript
 type GasEstimate = {
@@ -804,7 +858,7 @@ type GasEstimate = {
 
 ### `NetworkInfo`
 
-Returned by `getNetworkInfo()`.
+Returned by `ChainClient.getNetworkInfo()`.
 
 ```typescript
 type NetworkInfo = {
@@ -902,20 +956,23 @@ Functions that support `paymaster`:
 ### Example: Sponsored Transfer
 
 ```typescript
-import { transfer, waitForReceipt } from "@dilithia/browser-sdk";
+import { createChainClient, transfer } from "@dilithia/browser-sdk";
 
 const SPONSOR = "dili1myappsponsor";
+const chain = createChainClient(session.rpcUrl);
 
 // User pays no gas -- the sponsor contract covers it
 const tx = await transfer("dili1bob", 100, { paymaster: SPONSOR });
-const receipt = await waitForReceipt(tx.txHash);
+const receipt = await chain.waitForReceipt(tx.txHash);
 console.log("Fee paid by sponsor:", receipt.feePaid);
 ```
 
 ### Example: Sponsored Contract Call
 
 ```typescript
-import { callContract, waitForReceipt } from "@dilithia/browser-sdk";
+import { callContract, createChainClient } from "@dilithia/browser-sdk";
+
+const chain = createChainClient(session.rpcUrl);
 
 const tx = await callContract(
   "dili1nftcontract",
@@ -923,7 +980,7 @@ const tx = await callContract(
   { tokenId: 42, metadata: "ipfs://Qm..." },
   { paymaster: "dili1myappsponsor" },
 );
-const receipt = await waitForReceipt(tx.txHash);
+const receipt = await chain.waitForReceipt(tx.txHash);
 ```
 
 ---
@@ -967,7 +1024,8 @@ Check the receipt status after confirmation.
 
 ```typescript
 const tx = await callContract("token", "transfer", { to: "dili1bob", amount: 999999 });
-const receipt = await waitForReceipt(tx.txHash);
+const chain = createChainClient(session.rpcUrl);
+const receipt = await chain.waitForReceipt(tx.txHash);
 
 if (receipt.status !== "success") {
   console.error("Transaction failed:", receipt.error);
@@ -980,7 +1038,8 @@ Thrown by `waitForReceipt` when the transaction is not confirmed within the poll
 
 ```typescript
 try {
-  const receipt = await waitForReceipt(tx.txHash, 10, 1000); // 10 attempts, 1s apart
+  const chain = createChainClient(session.rpcUrl);
+  const receipt = await chain.waitForReceipt(tx.txHash, 10, 1000); // 10 attempts, 1s apart
 } catch (err) {
   if (err.message.includes("Receipt not found after")) {
     console.error("Transaction may still be pending. Check later with getReceipt().");
@@ -998,10 +1057,8 @@ A full example showing a dapp that connects to the wallet, checks balance, estim
 import {
   hasDilithiaProvider,
   connect,
-  getBalance,
-  estimateGas,
+  createChainClient,
   callContract,
-  waitForReceipt,
   on,
   disconnect,
 } from "@dilithia/browser-sdk";
@@ -1017,7 +1074,8 @@ async function main() {
   }
 
   // ── Step 2: Connect ───────────────────────────────────────
-  const session = await connect(["dilithia_signPayload", "dilithia_getBalance"]);
+  const session = await connect(["dilithia_signPayload"]);
+  const chain = createChainClient(session.rpcUrl);
   document.getElementById("address")!.textContent = session.address;
   document.getElementById("chain")!.textContent = session.chainId;
 
@@ -1028,7 +1086,7 @@ async function main() {
   });
 
   // ── Step 4: Check balance ─────────────────────────────────
-  const { balance } = await getBalance();
+  const { balance } = await chain.getBalance(session.address);
   document.getElementById("balance")!.textContent = `${balance} DILI`;
 
   // ── Step 5: Estimate gas for the contract call ────────────
@@ -1038,9 +1096,9 @@ async function main() {
     args: { tokenId: 1, metadata: "ipfs://QmExample" },
   };
 
-  const estimate = await estimateGas(call, { paymaster: SPONSOR });
+  const estimate = await chain.estimateGas(call);
   console.log("Gas limit:", estimate.gasLimit);
-  console.log("Estimated cost:", estimate.estimatedCost, "(paid by sponsor)");
+  console.log("Estimated cost:", estimate.estimatedCost);
 
   // ── Step 6: Send the sponsored contract call ──────────────
   const tx = await callContract(
@@ -1058,7 +1116,7 @@ async function main() {
   document.getElementById("status")!.textContent = `Submitted: ${tx.txHash}`;
 
   // ── Step 7: Wait for receipt ──────────────────────────────
-  const receipt = await waitForReceipt(tx.txHash);
+  const receipt = await chain.waitForReceipt(tx.txHash);
 
   if (receipt.status === "success") {
     document.getElementById("status")!.textContent =
