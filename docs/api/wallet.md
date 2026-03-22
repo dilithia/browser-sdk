@@ -531,3 +531,452 @@ const { proof, publicInputs } = await shieldedComplianceProof("not_on_sanctions"
   sanctionsList: "ofac_sdn_2024",
 });
 ```
+
+---
+
+## Name Service
+
+### `registerName(name, options?)`
+
+Register a name on the Dilithia Name Service.
+
+```typescript
+function registerName(
+  name: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to register |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await registerName("alice");
+console.log("Registered:", tx.txHash);
+```
+
+---
+
+### `renewName(name, options?)`
+
+Renew an existing name registration.
+
+```typescript
+function renewName(
+  name: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to renew |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await renewName("alice");
+```
+
+---
+
+### `transferName(name, newOwner, options?)`
+
+Transfer ownership of a name to another address.
+
+```typescript
+function transferName(
+  name: string,
+  newOwner: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to transfer |
+| `newOwner` | `string` | The recipient address |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await transferName("alice", "dili1newowner");
+```
+
+---
+
+### `setNameTarget(name, target, options?)`
+
+Set the resolution target address for a name.
+
+```typescript
+function setNameTarget(
+  name: string,
+  target: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to update |
+| `target` | `string` | The target address |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await setNameTarget("alice", "dili1target");
+```
+
+---
+
+### `setNameRecord(name, key, value, options?)`
+
+Set a key-value record on a name.
+
+```typescript
+function setNameRecord(
+  name: string,
+  key: string,
+  value: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to update |
+| `key` | `string` | Record key (e.g., `"display_name"`) |
+| `value` | `string` | Record value |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await setNameRecord("alice", "display_name", "Alice");
+```
+
+---
+
+### `releaseName(name, options?)`
+
+Release a name, giving up ownership.
+
+```typescript
+function releaseName(
+  name: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to release |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await releaseName("alice");
+```
+
+---
+
+## Credentials
+
+### `registerSchema(name, version, attributes, options?)`
+
+Register a credential schema on-chain.
+
+```typescript
+function registerSchema(
+  name: string,
+  version: string,
+  attributes: SchemaAttribute[],
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | Schema name |
+| `version` | `string` | Schema version |
+| `attributes` | [`SchemaAttribute[]`](types.md#schemaattribute) | Array of attribute definitions |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await registerSchema("KYC", "1.0", [{ name: "age", type: "u64" }]);
+```
+
+---
+
+### `issueCredential(holder, schemaHash, commitment, options?)`
+
+Issue a credential to a holder.
+
+```typescript
+function issueCredential(
+  holder: string,
+  schemaHash: string,
+  commitment: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `holder` | `string` | Holder address |
+| `schemaHash` | `string` | Schema hash |
+| `commitment` | `string` | Credential commitment |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await issueCredential("dili1holder", "0xschema", "0xabc");
+```
+
+---
+
+### `revokeCredential(commitment, options?)`
+
+Revoke a previously issued credential.
+
+```typescript
+function revokeCredential(
+  commitment: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `commitment` | `string` | Credential commitment to revoke |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await revokeCredential("0xabc");
+```
+
+---
+
+### `verifyCredentialProof(commitment, disclosedFields, proof, options?)`
+
+Verify a selective-disclosure credential proof on-chain.
+
+```typescript
+function verifyCredentialProof(
+  commitment: string,
+  disclosedFields: string[],
+  proof: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `commitment` | `string` | Credential commitment |
+| `disclosedFields` | `string[]` | Fields to disclose |
+| `proof` | `string` | The ZK proof |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await verifyCredentialProof("0xcred", ["age"], "0xproof");
+```
+
+---
+
+## Multisig
+
+### `createMultisig(signers, threshold, options?)`
+
+Create a new multisig wallet.
+
+```typescript
+function createMultisig(
+  signers: string[],
+  threshold: number,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `signers` | `string[]` | Array of signer addresses |
+| `threshold` | `number` | Number of required approvals |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await createMultisig(["dili1a", "dili1b", "dili1c"], 2);
+```
+
+---
+
+### `proposeTx(wallet, transaction, options?)`
+
+Propose a new transaction on a multisig wallet.
+
+```typescript
+function proposeTx(
+  wallet: string,
+  transaction: Record<string, unknown>,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | Multisig wallet address |
+| `transaction` | `Record<string, unknown>` | The transaction to propose |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await proposeTx("dili1multisig", { to: "dili1dest", value: 100 });
+```
+
+---
+
+### `approveMultisigTx(wallet, txId, options?)`
+
+Approve a pending multisig transaction.
+
+```typescript
+function approveMultisigTx(
+  wallet: string,
+  txId: number,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | Multisig wallet address |
+| `txId` | `number` | Transaction ID to approve |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await approveMultisigTx("dili1multisig", 0);
+```
+
+---
+
+### `executeMultisigTx(wallet, txId, options?)`
+
+Execute a multisig transaction that has met the approval threshold.
+
+```typescript
+function executeMultisigTx(
+  wallet: string,
+  txId: number,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | Multisig wallet address |
+| `txId` | `number` | Transaction ID to execute |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await executeMultisigTx("dili1multisig", 0);
+```
+
+---
+
+### `revokeMultisigApproval(wallet, txId, options?)`
+
+Revoke a previously given approval on a multisig transaction.
+
+```typescript
+function revokeMultisigApproval(
+  wallet: string,
+  txId: number,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | Multisig wallet address |
+| `txId` | `number` | Transaction ID |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await revokeMultisigApproval("dili1multisig", 0);
+```
+
+---
+
+### `addMultisigSigner(wallet, signer, options?)`
+
+Add a new signer to a multisig wallet.
+
+```typescript
+function addMultisigSigner(
+  wallet: string,
+  signer: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | Multisig wallet address |
+| `signer` | `string` | Address of the new signer |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await addMultisigSigner("dili1multisig", "dili1newsigner");
+```
+
+---
+
+### `removeMultisigSigner(wallet, signer, options?)`
+
+Remove a signer from a multisig wallet.
+
+```typescript
+function removeMultisigSigner(
+  wallet: string,
+  signer: string,
+  options?: TxOptions,
+): Promise<TransactionResult>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | Multisig wallet address |
+| `signer` | `string` | Address of the signer to remove |
+| `options` | [`TxOptions`](types.md#txoptions) *(optional)* | Transaction options |
+
+**Returns:** [`TransactionResult`](types.md#transactionresult) with `accepted` and `txHash`.
+
+```typescript
+const tx = await removeMultisigSigner("dili1multisig", "dili1oldsigner");
+```

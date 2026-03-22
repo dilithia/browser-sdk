@@ -34,6 +34,19 @@ import {
   registerSchema,
   issueCredential,
   revokeCredential,
+  createMultisig,
+  proposeTx,
+  approveMultisigTx,
+  executeMultisigTx,
+  revokeMultisigApproval,
+  addMultisigSigner,
+  removeMultisigSigner,
+  proveAgeOver,
+  verifyAgeOver,
+  proveBalanceAbove,
+  verifyBalanceAbove,
+  proveTransfer,
+  verifyTransfer,
   WalletClient,
   createWalletClient,
   ChainClient,
@@ -143,6 +156,36 @@ function installMockProvider() {
               proof: "compliance_proof_abc",
               publicInputs: "inputs_abc",
             };
+          case "dilithia_proveAgeOver":
+            return {
+              proof: "age_proof_hex",
+              commitment: "age_commit_hex",
+              min: params.minAge,
+              max: 200,
+              domainTag: 1,
+            };
+          case "dilithia_verifyAgeOver":
+            return params.proofHex === "age_proof_hex";
+          case "dilithia_proveBalanceAbove":
+            return {
+              proof: "bal_proof_hex",
+              commitment: "bal_commit_hex",
+              min: params.minBalance,
+              max: params.maxBalance,
+              domainTag: 2,
+            };
+          case "dilithia_verifyBalanceAbove":
+            return params.proofHex === "bal_proof_hex";
+          case "dilithia_proveTransfer":
+            return {
+              proof: "xfer_proof_hex",
+              senderPre: params.senderPre,
+              receiverPre: params.receiverPre,
+              senderPost: params.senderPre - params.amount,
+              receiverPost: params.receiverPre + params.amount,
+            };
+          case "dilithia_verifyTransfer":
+            return params.proofHex === "xfer_proof_hex";
           default:
             throw new Error(`unexpected method ${method}`);
         }
@@ -1339,6 +1382,243 @@ test("ChainClient.listCredentialsByIssuer returns Credential[]", async () => {
     const client = createChainClient(RPC_URL);
     const creds = await client.listCredentialsByIssuer("dili1issuer");
     assert.equal(creds.length, 0);
+  } finally {
+    restore();
+  }
+});
+
+// ── Credentials (verifyCredentialProof via wallet) ───────────────────
+
+test("verifyCredentialProof returns TransactionResult", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const result = await wallet.verifyCredentialProof("0xcred", "0xschema", "0xproof");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_hash_abc123");
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 1: ZK PREDICATE / TRANSFER PROOF TESTS (0.5.0)
+// ═══════════════════════════════════════════════════════════════════════
+
+test("proveAgeOver returns predicate proof result", async () => {
+  installMockProvider();
+  const result = await proveAgeOver(2000, 2026, 18, 42);
+  assert.equal(result.proof, "age_proof_hex");
+  assert.equal(result.commitment, "age_commit_hex");
+  assert.equal(result.min, 18);
+  assert.equal(result.domainTag, 1);
+});
+
+test("verifyAgeOver returns true for valid proof", async () => {
+  installMockProvider();
+  const valid = await verifyAgeOver("age_proof_hex", "age_commit_hex", 18);
+  assert.equal(valid, true);
+});
+
+test("verifyAgeOver returns false for invalid proof", async () => {
+  installMockProvider();
+  const valid = await verifyAgeOver("bad_proof", "age_commit_hex", 18);
+  assert.equal(valid, false);
+});
+
+test("proveBalanceAbove returns predicate proof result", async () => {
+  installMockProvider();
+  const result = await proveBalanceAbove(5000, 42, 1000, 100000);
+  assert.equal(result.proof, "bal_proof_hex");
+  assert.equal(result.commitment, "bal_commit_hex");
+  assert.equal(result.min, 1000);
+  assert.equal(result.max, 100000);
+  assert.equal(result.domainTag, 2);
+});
+
+test("verifyBalanceAbove returns true for valid proof", async () => {
+  installMockProvider();
+  const valid = await verifyBalanceAbove("bal_proof_hex", "bal_commit_hex", 1000, 100000);
+  assert.equal(valid, true);
+});
+
+test("verifyBalanceAbove returns false for invalid proof", async () => {
+  installMockProvider();
+  const valid = await verifyBalanceAbove("bad_proof", "bal_commit_hex", 1000, 100000);
+  assert.equal(valid, false);
+});
+
+test("proveTransfer returns transfer proof result", async () => {
+  installMockProvider();
+  const result = await proveTransfer(1000, 500, 200);
+  assert.equal(result.proof, "xfer_proof_hex");
+  assert.equal(result.senderPre, 1000);
+  assert.equal(result.receiverPre, 500);
+  assert.equal(result.senderPost, 800);
+  assert.equal(result.receiverPost, 700);
+});
+
+test("verifyTransfer returns true for valid proof", async () => {
+  installMockProvider();
+  const valid = await verifyTransfer("xfer_proof_hex", "{}");
+  assert.equal(valid, true);
+});
+
+test("verifyTransfer returns false for invalid proof", async () => {
+  installMockProvider();
+  const valid = await verifyTransfer("bad_proof", "{}");
+  assert.equal(valid, false);
+});
+
+test("WalletClient.proveAgeOver delegates to provider", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const result = await wallet.proveAgeOver(2000, 2026, 18, 42);
+  assert.equal(result.proof, "age_proof_hex");
+});
+
+test("WalletClient.verifyAgeOver delegates to provider", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const valid = await wallet.verifyAgeOver("age_proof_hex", "age_commit_hex", 18);
+  assert.equal(valid, true);
+});
+
+test("WalletClient.proveBalanceAbove delegates to provider", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const result = await wallet.proveBalanceAbove(5000, 42, 1000, 100000);
+  assert.equal(result.proof, "bal_proof_hex");
+});
+
+test("WalletClient.verifyBalanceAbove delegates to provider", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const valid = await wallet.verifyBalanceAbove("bal_proof_hex", "bal_commit_hex", 1000, 100000);
+  assert.equal(valid, true);
+});
+
+test("WalletClient.proveTransfer delegates to provider", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const result = await wallet.proveTransfer(1000, 500, 200);
+  assert.equal(result.proof, "xfer_proof_hex");
+});
+
+test("WalletClient.verifyTransfer delegates to provider", async () => {
+  installMockProvider();
+  const wallet = createWalletClient();
+  const valid = await wallet.verifyTransfer("xfer_proof_hex", "{}");
+  assert.equal(valid, true);
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 1: MULTISIG WALLET TESTS
+// ═══════════════════════════════════════════════════════════════════════
+
+test("createMultisig returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await createMultisig(["dili1a", "dili1b", "dili1c"], 2);
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("proposeTx returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await proposeTx("dili1multisig", { to: "dili1dest", value: 100 });
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("approveMultisigTx returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await approveMultisigTx("dili1multisig", 0);
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("executeMultisigTx returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await executeMultisigTx("dili1multisig", 0);
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("revokeMultisigApproval returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await revokeMultisigApproval("dili1multisig", 0);
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("addMultisigSigner returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await addMultisigSigner("dili1multisig", "dili1newsigner");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("removeMultisigSigner returns TransactionResult", async () => {
+  installMockProvider();
+  const result = await removeMultisigSigner("dili1multisig", "dili1oldsigner");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 2: MULTISIG CHAIN CLIENT TESTS
+// ═══════════════════════════════════════════════════════════════════════
+
+test("ChainClient.getMultisigWallet returns MultisigWallet", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=multisig") && url.includes("method=wallet")) {
+      return jsonResponse({ address: "dili1multisig", signers: ["dili1a", "dili1b"], threshold: 2, nonce: 0 });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const wallet = await client.getMultisigWallet("dili1multisig");
+    assert.equal(wallet.address, "dili1multisig");
+    assert.deepEqual(wallet.signers, ["dili1a", "dili1b"]);
+    assert.equal(wallet.threshold, 2);
+    assert.equal(wallet.nonce, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.getMultisigTx returns MultisigTx", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=multisig") && url.includes("method=pending_tx")) {
+      return jsonResponse({ txId: 0, wallet: "dili1multisig", to: "dili1dest", value: 100, approvals: ["dili1a"], executed: false });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const tx = await client.getMultisigTx("dili1multisig", 0);
+    assert.equal(tx.txId, 0);
+    assert.equal(tx.wallet, "dili1multisig");
+    assert.equal(tx.to, "dili1dest");
+    assert.equal(tx.value, 100);
+    assert.deepEqual(tx.approvals, ["dili1a"]);
+    assert.equal(tx.executed, false);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.listMultisigPendingTxs returns MultisigTx[]", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=multisig") && url.includes("method=list_pending_txs")) {
+      return jsonResponse({ transactions: [{ txId: 0, wallet: "dili1multisig", to: "dili1dest", value: 100, approvals: ["dili1a"], executed: false }] });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const txs = await client.listMultisigPendingTxs("dili1multisig");
+    assert.equal(txs.length, 1);
+    assert.equal(txs[0].txId, 0);
+    assert.equal(txs[0].wallet, "dili1multisig");
+    assert.equal(txs[0].executed, false);
   } finally {
     restore();
   }

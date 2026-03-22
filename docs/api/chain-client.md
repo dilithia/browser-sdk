@@ -335,3 +335,312 @@ if (spent) {
   console.log("This commitment has already been withdrawn.");
 }
 ```
+
+---
+
+## Name Service (Read-Only)
+
+These methods query the on-chain name service. They do not require a wallet.
+
+### `resolveName(name)`
+
+Resolve a name to its target address.
+
+```typescript
+async resolveName(name: string): Promise<NameRecord>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to resolve |
+
+**Returns:** [`NameRecord`](types.md#namerecord) with `name` and `address`.
+
+```typescript
+const record = await chain.resolveName("alice");
+console.log("Address:", record.address);
+```
+
+---
+
+### `reverseResolveName(address)`
+
+Reverse-resolve an address to its registered name.
+
+```typescript
+async reverseResolveName(address: string): Promise<NameRecord>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `address` | `string` | The address to reverse-resolve |
+
+**Returns:** [`NameRecord`](types.md#namerecord) with `name` and `address`.
+
+```typescript
+const record = await chain.reverseResolveName("dili1abc");
+console.log("Name:", record.name);
+```
+
+---
+
+### `isNameAvailable(name)`
+
+Check whether a name is available for registration.
+
+```typescript
+async isNameAvailable(name: string): Promise<boolean>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to check |
+
+**Returns:** `true` if the name is available.
+
+```typescript
+const available = await chain.isNameAvailable("alice");
+if (available) {
+  console.log("Name is available!");
+}
+```
+
+---
+
+### `lookupName(name)`
+
+Look up detailed information about a registered name.
+
+```typescript
+async lookupName(name: string): Promise<NameRecord>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to look up |
+
+**Returns:** [`NameRecord`](types.md#namerecord) with `name`, `address`, `owner`, and `target`.
+
+```typescript
+const record = await chain.lookupName("alice");
+console.log("Owner:", record.owner, "Target:", record.target);
+```
+
+---
+
+### `getNameRecords(name)`
+
+Get all key-value records associated with a name.
+
+```typescript
+async getNameRecords(name: string): Promise<Record<string, string>>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to query |
+
+**Returns:** An object mapping record keys to their values.
+
+```typescript
+const records = await chain.getNameRecords("alice");
+console.log("Display name:", records.display_name);
+```
+
+---
+
+### `getNamesByOwner(owner)`
+
+Get all names owned by an address.
+
+```typescript
+async getNamesByOwner(owner: string): Promise<NameRecord[]>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `owner` | `string` | The owner address |
+
+**Returns:** Array of [`NameRecord`](types.md#namerecord) objects.
+
+```typescript
+const names = await chain.getNamesByOwner("dili1abc");
+names.forEach((n) => console.log(n.name));
+```
+
+---
+
+### `getRegistrationCost(name)`
+
+Get the registration cost for a name.
+
+```typescript
+async getRegistrationCost(name: string): Promise<RegistrationCost>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | `string` | The name to check |
+
+**Returns:** [`RegistrationCost`](types.md#registrationcost) with `name`, `cost`, and `duration`.
+
+```typescript
+const cost = await chain.getRegistrationCost("alice");
+console.log("Cost:", cost.cost, "Duration:", cost.duration);
+```
+
+---
+
+## Credentials (Read-Only)
+
+These methods query on-chain credential state. They do not require a wallet.
+
+### `getCredential(commitment)`
+
+Fetch a credential by its commitment hash.
+
+```typescript
+async getCredential(commitment: string): Promise<Credential>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `commitment` | `string` | The credential commitment hash |
+
+**Returns:** [`Credential`](types.md#credential) with `commitment`, `issuer`, `holder`, `schemaHash`, and `status`.
+
+```typescript
+const cred = await chain.getCredential("0xabc");
+console.log("Issuer:", cred.issuer, "Status:", cred.status);
+```
+
+---
+
+### `getSchema(schemaHash)`
+
+Fetch a credential schema by its hash.
+
+```typescript
+async getSchema(schemaHash: string): Promise<CredentialSchema>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `schemaHash` | `string` | The schema hash |
+
+**Returns:** [`CredentialSchema`](types.md#credentialschema) with `name`, `version`, and `attributes`.
+
+```typescript
+const schema = await chain.getSchema("0xschema");
+console.log("Schema:", schema.name, schema.version);
+```
+
+---
+
+### `listCredentialsByHolder(holder)`
+
+List all credentials held by an address.
+
+```typescript
+async listCredentialsByHolder(holder: string): Promise<Credential[]>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `holder` | `string` | The holder address |
+
+**Returns:** Array of [`Credential`](types.md#credential) objects.
+
+```typescript
+const creds = await chain.listCredentialsByHolder("dili1holder");
+creds.forEach((c) => console.log(c.commitment, c.status));
+```
+
+---
+
+### `listCredentialsByIssuer(issuer)`
+
+List all credentials issued by an address.
+
+```typescript
+async listCredentialsByIssuer(issuer: string): Promise<Credential[]>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `issuer` | `string` | The issuer address |
+
+**Returns:** Array of [`Credential`](types.md#credential) objects.
+
+```typescript
+const creds = await chain.listCredentialsByIssuer("dili1issuer");
+creds.forEach((c) => console.log(c.commitment, c.holder));
+```
+
+---
+
+## Multisig (Read-Only)
+
+These methods query on-chain multisig wallet state. They do not require a wallet.
+
+### `getMultisigWallet(address)`
+
+Fetch multisig wallet details.
+
+```typescript
+async getMultisigWallet(address: string): Promise<MultisigWallet>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `address` | `string` | The multisig wallet address |
+
+**Returns:** [`MultisigWallet`](types.md#multisigwallet) with `address`, `signers`, `threshold`, and `nonce`.
+
+```typescript
+const wallet = await chain.getMultisigWallet("dili1multisig");
+console.log("Signers:", wallet.signers, "Threshold:", wallet.threshold);
+```
+
+---
+
+### `getMultisigTx(wallet, txId)`
+
+Fetch a specific multisig transaction.
+
+```typescript
+async getMultisigTx(wallet: string, txId: number): Promise<MultisigTx>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | The multisig wallet address |
+| `txId` | `number` | The transaction ID |
+
+**Returns:** [`MultisigTx`](types.md#multisigtx) with `txId`, `wallet`, `to`, `value`, `approvals`, and `executed`.
+
+```typescript
+const tx = await chain.getMultisigTx("dili1multisig", 0);
+console.log("Approvals:", tx.approvals, "Executed:", tx.executed);
+```
+
+---
+
+### `listMultisigPendingTxs(wallet)`
+
+List all pending (unexecuted) transactions for a multisig wallet.
+
+```typescript
+async listMultisigPendingTxs(wallet: string): Promise<MultisigTx[]>
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `wallet` | `string` | The multisig wallet address |
+
+**Returns:** Array of [`MultisigTx`](types.md#multisigtx) objects.
+
+```typescript
+const pending = await chain.listMultisigPendingTxs("dili1multisig");
+pending.forEach((tx) => console.log("TX", tx.txId, "approvals:", tx.approvals.length));
+```

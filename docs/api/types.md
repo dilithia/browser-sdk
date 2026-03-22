@@ -343,3 +343,195 @@ type ComplianceProofType = "not_on_sanctions" | "tax_paid" | "balance_range";
 | `"not_on_sanctions"` | Prove the account is not on a sanctions list |
 | `"tax_paid"` | Prove taxes have been paid on shielded activity |
 | `"balance_range"` | Prove the shielded balance falls within a range |
+
+---
+
+## NameRecord
+
+Returned by name service query methods such as [`resolveName()`](chain-client.md#resolvenamename), [`reverseResolveName()`](chain-client.md#reverseresolvename), [`lookupName()`](chain-client.md#lookupnamename), and [`getNamesByOwner()`](chain-client.md#getnamesbyownerowner).
+
+```typescript
+type NameRecord = {
+  name: string;              // Registered name
+  address: string;           // Resolved address
+  owner?: string;            // Owner address (if available)
+  target?: string;           // Resolution target (if available)
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string` | The registered name |
+| `address` | `string` | The resolved address |
+| `owner` | `string \| undefined` | Owner address, present in detailed lookups |
+| `target` | `string \| undefined` | Resolution target, present in detailed lookups |
+
+---
+
+## RegistrationCost
+
+Returned by [`ChainClient.getRegistrationCost()`](chain-client.md#getregistrationcostname).
+
+```typescript
+type RegistrationCost = {
+  name: string;      // The name being priced
+  cost: number;      // Registration cost in DILI
+  duration: number;  // Registration duration in blocks
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string` | The name being priced |
+| `cost` | `number` | Registration cost in DILI |
+| `duration` | `number` | Registration duration in blocks |
+
+---
+
+## SchemaAttribute
+
+Used when registering a credential schema via [`registerSchema()`](wallet.md#registerschemaname-version-attributes-options).
+
+```typescript
+type SchemaAttribute = {
+  name: string;  // Attribute name
+  type: string;  // Attribute type (e.g., "u64", "string", "bool")
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string` | Attribute name |
+| `type` | `string` | Attribute type (e.g., `"u64"`, `"string"`, `"bool"`) |
+
+---
+
+## CredentialSchema
+
+Returned by [`ChainClient.getSchema()`](chain-client.md#getschemaschemahash).
+
+```typescript
+type CredentialSchema = {
+  name: string;                 // Schema name
+  version: string;              // Schema version
+  attributes: SchemaAttribute[]; // List of attribute definitions
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `name` | `string` | Schema name |
+| `version` | `string` | Schema version |
+| `attributes` | `SchemaAttribute[]` | List of attribute definitions |
+
+---
+
+## Credential
+
+Returned by [`ChainClient.getCredential()`](chain-client.md#getcredentialcommitment), [`ChainClient.listCredentialsByHolder()`](chain-client.md#listcredentialsbyholderholder), and [`ChainClient.listCredentialsByIssuer()`](chain-client.md#listcredentialsbyissuerissuer).
+
+```typescript
+type Credential = {
+  commitment: string;    // Credential commitment hash
+  issuer: string;        // Issuer address
+  holder: string;        // Holder address
+  schemaHash: string;    // Schema hash
+  status: string;        // Credential status (e.g., "active", "revoked")
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `commitment` | `string` | Credential commitment hash |
+| `issuer` | `string` | Issuer address |
+| `holder` | `string` | Holder address |
+| `schemaHash` | `string` | Schema hash |
+| `status` | `string` | Credential status (e.g., `"active"`, `"revoked"`) |
+
+---
+
+## SelectiveDisclosure
+
+Parameters for selective disclosure proof verification via [`verifyCredentialProof()`](wallet.md#verifycredentialproofcommitment-disclosedfields-proof-options).
+
+```typescript
+type SelectiveDisclosure = {
+  commitment: string;        // Credential commitment
+  disclosedFields: string[]; // Fields being disclosed
+  proof: string;             // ZK proof
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `commitment` | `string` | Credential commitment hash |
+| `disclosedFields` | `string[]` | Array of field names being disclosed |
+| `proof` | `string` | The ZK proof |
+
+---
+
+## ProofVerificationResult
+
+Result of on-chain credential proof verification.
+
+```typescript
+type ProofVerificationResult = {
+  valid: boolean;     // Whether the proof is valid
+  commitment: string; // The credential commitment verified
+  fields: string[];   // Disclosed field names
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `valid` | `boolean` | `true` if the proof verified successfully |
+| `commitment` | `string` | The credential commitment that was verified |
+| `fields` | `string[]` | The disclosed field names |
+
+---
+
+## MultisigWallet
+
+Returned by [`ChainClient.getMultisigWallet()`](chain-client.md#getmultisigwalletaddress).
+
+```typescript
+type MultisigWallet = {
+  address: string;    // Multisig wallet address
+  signers: string[];  // Array of signer addresses
+  threshold: number;  // Required number of approvals
+  nonce: number;      // Current transaction nonce
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `address` | `string` | Multisig wallet address |
+| `signers` | `string[]` | Array of signer addresses |
+| `threshold` | `number` | Number of approvals required to execute a transaction |
+| `nonce` | `number` | Current transaction nonce |
+
+---
+
+## MultisigTx
+
+Returned by [`ChainClient.getMultisigTx()`](chain-client.md#getmultisigtxwallet-txid) and [`ChainClient.listMultisigPendingTxs()`](chain-client.md#listmultisigpendingtxswallet).
+
+```typescript
+type MultisigTx = {
+  txId: number;         // Transaction ID within the multisig wallet
+  wallet: string;       // Multisig wallet address
+  to: string;           // Destination address
+  value: number;        // Transfer value
+  approvals: string[];  // Addresses that have approved
+  executed: boolean;     // Whether the transaction has been executed
+};
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `txId` | `number` | Transaction ID within the multisig wallet |
+| `wallet` | `string` | Multisig wallet address |
+| `to` | `string` | Destination address |
+| `value` | `number` | Transfer value |
+| `approvals` | `string[]` | Array of addresses that have approved |
+| `executed` | `boolean` | `true` if the transaction has been executed |

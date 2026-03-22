@@ -1,6 +1,6 @@
 {
   "name": "@dilithia/browser-sdk",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Browser SDK for dapps integrating with the Dilithia Wallet extension.",
   "license": "MIT OR Apache-2.0",
