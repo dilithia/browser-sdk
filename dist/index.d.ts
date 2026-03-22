@@ -84,6 +84,67 @@ export type ComplianceProofResult = {
     proof: string;
     publicInputs: string;
 };
+export type NameRecord = {
+    name: string;
+    address: string;
+    owner?: string;
+    target?: string;
+    records?: Record<string, string>;
+    registeredAt?: number;
+    expiresAt?: number;
+};
+export type RegistrationCost = {
+    name: string;
+    cost: number;
+    duration?: number;
+};
+export type SchemaAttribute = {
+    name: string;
+    type: "string" | "u64" | "bool";
+};
+export type CredentialSchema = {
+    name: string;
+    version?: string;
+    attributes: SchemaAttribute[];
+    schemaHash?: string;
+};
+export type Credential = {
+    commitment: string;
+    issuer: string;
+    holder: string;
+    schemaHash: string;
+    status: "active" | "revoked";
+};
+export type SelectiveDisclosure = {
+    attribute: string;
+    type: "eq" | "gt" | "lt" | "range" | "membership" | "not_membership";
+    value?: unknown;
+    min?: number;
+    max?: number;
+    set?: unknown[];
+};
+export type ProofVerificationResult = {
+    valid: boolean;
+    commitment?: string;
+    reason?: string;
+};
+export type MultisigWallet = {
+    wallet_id: string;
+    signers: string[];
+    threshold: number;
+    creator: string;
+};
+export type MultisigTx = {
+    tx_id: number;
+    wallet_id: string;
+    proposer: string;
+    contract: string;
+    method: string;
+    args: Record<string, unknown>;
+    approvals: string[];
+    status: "pending" | "executed" | "failed";
+    error?: string;
+};
 export type ChainClientOptions = {
     fetch?: typeof fetch;
     headers?: Record<string, string>;
@@ -160,6 +221,40 @@ export declare class WalletClient {
     shieldedDeposit(amount: number, options?: TxOptions): Promise<ShieldedDepositResult>;
     shieldedWithdraw(commitmentIndex: number, amount: number, recipient: string, options?: TxOptions): Promise<ShieldedWithdrawResult>;
     shieldedComplianceProof(proofType: ComplianceProofType, params: Record<string, unknown>): Promise<ComplianceProofResult>;
+    /** Register a .dili name. Cost depends on length, burned on-chain. */
+    registerName(name: string): Promise<SubmittedTransaction>;
+    /** Renew an existing name registration. */
+    renewName(name: string): Promise<SubmittedTransaction>;
+    /** Transfer name ownership to another address. */
+    transferName(name: string, newOwner: string): Promise<SubmittedTransaction>;
+    /** Set the resolution target address for a name. */
+    setNameTarget(name: string, target: string): Promise<SubmittedTransaction>;
+    /** Set a key-value record on a name (profile field). */
+    setNameRecord(name: string, key: string, value: string): Promise<SubmittedTransaction>;
+    /** Release a name, removing the registration. */
+    releaseName(name: string): Promise<SubmittedTransaction>;
+    /** Register a credential schema with typed attributes. */
+    registerSchema(name: string, version: string, attributes: SchemaAttribute[]): Promise<SubmittedTransaction>;
+    /** Issue a credential to a holder. */
+    issueCredential(holder: string, schemaHash: string, commitment: string): Promise<SubmittedTransaction>;
+    /** Revoke a credential by commitment hash. Only callable by issuer. */
+    revokeCredential(commitment: string): Promise<SubmittedTransaction>;
+    /** Create a new multisig wallet with the given signers and threshold. */
+    createMultisig(walletId: string, signers: string[], threshold: number): Promise<SubmittedTransaction>;
+    /** Propose a new transaction on a multisig wallet. */
+    proposeTx(walletId: string, contract: string, method: string, args: Record<string, unknown>): Promise<SubmittedTransaction>;
+    /** Approve a pending multisig transaction. */
+    approveMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction>;
+    /** Execute a multisig transaction once threshold approvals are met. */
+    executeMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction>;
+    /** Revoke a previously given approval on a multisig transaction. */
+    revokeMultisigApproval(walletId: string, txId: number): Promise<SubmittedTransaction>;
+    /** Add a new signer to a multisig wallet. */
+    addMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction>;
+    /** Remove a signer from a multisig wallet. */
+    removeMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction>;
+    /** Verify a selective disclosure proof against the credential contract. */
+    verifyCredentialProof(commitment: string, schemaHash: string, proof: string, revealedAttributes?: Record<string, unknown>, predicates?: SelectiveDisclosure[]): Promise<ProofVerificationResult>;
 }
 export declare function createWalletClient(): WalletClient;
 export declare function connect(permissions?: WalletPermission[]): Promise<WalletSession>;
@@ -201,5 +296,49 @@ export declare class ChainClient {
     getTransactionHistory(address: string, limit?: number, cursor?: number): Promise<TransactionHistoryPage>;
     getCommitmentRoot(): Promise<string>;
     isNullifierSpent(nullifier: string): Promise<boolean>;
+    /** Resolve a .dili name to an address. */
+    resolveName(name: string): Promise<NameRecord>;
+    /** Reverse-resolve an address to a .dili name. */
+    reverseResolveName(address: string): Promise<NameRecord | null>;
+    /** Check if a name is available for registration. */
+    isNameAvailable(name: string): Promise<boolean>;
+    /** Look up full name entry with owner, target, records. */
+    lookupName(name: string): Promise<NameRecord>;
+    /** Get all key-value records for a name (profile fields). */
+    getNameRecords(name: string): Promise<Record<string, string>>;
+    /** Get all names owned by an address. */
+    getNamesByOwner(address: string): Promise<NameRecord[]>;
+    /** Query the registration cost for a name. */
+    getRegistrationCost(name: string): Promise<RegistrationCost>;
+    /** Fetch a credential by commitment hash. */
+    getCredential(commitment: string): Promise<Credential>;
+    /** Fetch a credential schema by hash. */
+    getSchema(schemaHash: string): Promise<CredentialSchema>;
+    /** List all credentials held by an address. */
+    listCredentialsByHolder(holder: string): Promise<Credential[]>;
+    /** List all credentials issued by an address. */
+    listCredentialsByIssuer(issuer: string): Promise<Credential[]>;
+    /** Fetch a multisig wallet by ID. */
+    getMultisigWallet(walletId: string): Promise<MultisigWallet>;
+    /** Fetch a multisig transaction by wallet and tx ID. */
+    getMultisigTx(walletId: string, txId: number): Promise<MultisigTx>;
+    /** List all pending transactions for a multisig wallet. */
+    listMultisigPendingTxs(walletId: string): Promise<MultisigTx[]>;
 }
+export declare function registerName(name: string): Promise<SubmittedTransaction>;
+export declare function renewName(name: string): Promise<SubmittedTransaction>;
+export declare function transferName(name: string, newOwner: string): Promise<SubmittedTransaction>;
+export declare function setNameTarget(name: string, target: string): Promise<SubmittedTransaction>;
+export declare function setNameRecord(name: string, key: string, value: string): Promise<SubmittedTransaction>;
+export declare function releaseName(name: string): Promise<SubmittedTransaction>;
+export declare function registerSchema(name: string, version: string, attributes: SchemaAttribute[]): Promise<SubmittedTransaction>;
+export declare function issueCredential(holder: string, schemaHash: string, commitment: string): Promise<SubmittedTransaction>;
+export declare function revokeCredential(commitment: string): Promise<SubmittedTransaction>;
+export declare function createMultisig(walletId: string, signers: string[], threshold: number): Promise<SubmittedTransaction>;
+export declare function proposeTx(walletId: string, contract: string, method: string, args: Record<string, unknown>): Promise<SubmittedTransaction>;
+export declare function approveMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction>;
+export declare function executeMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction>;
+export declare function revokeMultisigApproval(walletId: string, txId: number): Promise<SubmittedTransaction>;
+export declare function addMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction>;
+export declare function removeMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction>;
 export declare function createChainClient(rpcUrl: string, options?: ChainClientOptions): ChainClient;

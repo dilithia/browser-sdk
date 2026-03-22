@@ -105,6 +105,82 @@ export type ComplianceProofResult = {
   publicInputs: string;
 };
 
+// ── Name Service Types ────────────────────────────────────────────────
+
+export type NameRecord = {
+  name: string;
+  address: string;
+  owner?: string;
+  target?: string;
+  records?: Record<string, string>;
+  registeredAt?: number;
+  expiresAt?: number;
+};
+
+export type RegistrationCost = {
+  name: string;
+  cost: number;
+  duration?: number;
+};
+
+// ── Credential Types ─────────────────────────────────────────────────
+
+export type SchemaAttribute = {
+  name: string;
+  type: "string" | "u64" | "bool";
+};
+
+export type CredentialSchema = {
+  name: string;
+  version?: string;
+  attributes: SchemaAttribute[];
+  schemaHash?: string;
+};
+
+export type Credential = {
+  commitment: string;
+  issuer: string;
+  holder: string;
+  schemaHash: string;
+  status: "active" | "revoked";
+};
+
+export type SelectiveDisclosure = {
+  attribute: string;
+  type: "eq" | "gt" | "lt" | "range" | "membership" | "not_membership";
+  value?: unknown;
+  min?: number;
+  max?: number;
+  set?: unknown[];
+};
+
+export type ProofVerificationResult = {
+  valid: boolean;
+  commitment?: string;
+  reason?: string;
+};
+
+// ── Multisig Types ───────────────────────────────────────────────────
+
+export type MultisigWallet = {
+  wallet_id: string;
+  signers: string[];
+  threshold: number;
+  creator: string;
+};
+
+export type MultisigTx = {
+  tx_id: number;
+  wallet_id: string;
+  proposer: string;
+  contract: string;
+  method: string;
+  args: Record<string, unknown>;
+  approvals: string[];
+  status: "pending" | "executed" | "failed";
+  error?: string;
+};
+
 export type ChainClientOptions = {
   fetch?: typeof fetch;
   headers?: Record<string, string>;
@@ -364,6 +440,132 @@ export class WalletClient {
     return providerRequest<ComplianceProofResult>("dilithia_shieldedComplianceProof", {
       proofType,
       ...params,
+    });
+  }
+
+  // ── Name Service (mutations via wallet signing) ─────────────────────
+
+  /** Register a .dili name. Cost depends on length, burned on-chain. */
+  async registerName(name: string): Promise<SubmittedTransaction> {
+    return this.callContract("name_service", "register_name", { name });
+  }
+
+  /** Renew an existing name registration. */
+  async renewName(name: string): Promise<SubmittedTransaction> {
+    return this.callContract("name_service", "renew", { name });
+  }
+
+  /** Transfer name ownership to another address. */
+  async transferName(name: string, newOwner: string): Promise<SubmittedTransaction> {
+    return this.callContract("name_service", "transfer_name", { name, new_owner: newOwner });
+  }
+
+  /** Set the resolution target address for a name. */
+  async setNameTarget(name: string, target: string): Promise<SubmittedTransaction> {
+    return this.callContract("name_service", "set_target", { name, target });
+  }
+
+  /** Set a key-value record on a name (profile field). */
+  async setNameRecord(name: string, key: string, value: string): Promise<SubmittedTransaction> {
+    return this.callContract("name_service", "set_record", { name, key, value });
+  }
+
+  /** Release a name, removing the registration. */
+  async releaseName(name: string): Promise<SubmittedTransaction> {
+    return this.callContract("name_service", "release", { name });
+  }
+
+  // ── Credentials (mutations via wallet signing) ──────────────────────
+
+  /** Register a credential schema with typed attributes. */
+  async registerSchema(
+    name: string,
+    version: string,
+    attributes: SchemaAttribute[],
+  ): Promise<SubmittedTransaction> {
+    return this.callContract("credential", "register_schema", { name, version, attributes });
+  }
+
+  /** Issue a credential to a holder. */
+  async issueCredential(
+    holder: string,
+    schemaHash: string,
+    commitment: string,
+  ): Promise<SubmittedTransaction> {
+    return this.callContract("credential", "issue", { holder, schema_hash: schemaHash, commitment });
+  }
+
+  /** Revoke a credential by commitment hash. Only callable by issuer. */
+  async revokeCredential(commitment: string): Promise<SubmittedTransaction> {
+    return this.callContract("credential", "revoke", { commitment });
+  }
+
+  // ── Multisig (mutations via wallet signing) ─────────────────────────
+
+  /** Create a new multisig wallet with the given signers and threshold. */
+  async createMultisig(
+    walletId: string,
+    signers: string[],
+    threshold: number,
+  ): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "create", { wallet_id: walletId, signers, threshold });
+  }
+
+  /** Propose a new transaction on a multisig wallet. */
+  async proposeTx(
+    walletId: string,
+    contract: string,
+    method: string,
+    args: Record<string, unknown>,
+  ): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "propose_tx", { wallet_id: walletId, contract, method, args });
+  }
+
+  /** Approve a pending multisig transaction. */
+  async approveMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "approve", { wallet_id: walletId, tx_id: txId });
+  }
+
+  /** Execute a multisig transaction once threshold approvals are met. */
+  async executeMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "execute", { wallet_id: walletId, tx_id: txId });
+  }
+
+  /** Revoke a previously given approval on a multisig transaction. */
+  async revokeMultisigApproval(walletId: string, txId: number): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "revoke", { wallet_id: walletId, tx_id: txId });
+  }
+
+  /** Add a new signer to a multisig wallet. */
+  async addMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "add_signer", { wallet_id: walletId, signer });
+  }
+
+  /** Remove a signer from a multisig wallet. */
+  async removeMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction> {
+    return this.callContract("multisig", "remove_signer", { wallet_id: walletId, signer });
+  }
+
+  /** Verify a selective disclosure proof against the credential contract. */
+  async verifyCredentialProof(
+    commitment: string,
+    schemaHash: string,
+    proof: string,
+    revealedAttributes?: Record<string, unknown>,
+    predicates?: SelectiveDisclosure[],
+  ): Promise<ProofVerificationResult> {
+    return providerRequest<ProofVerificationResult>("dilithia_sendTransaction", {
+      transaction: {
+        contract: "credential",
+        method: "verify",
+        args: {
+          commitment,
+          schema_hash: schemaHash,
+          proof,
+          revealed_attributes: revealedAttributes ?? {},
+          predicates: predicates ?? [],
+        },
+      },
     });
   }
 }
@@ -661,6 +863,179 @@ export class ChainClient {
     });
     return Boolean((result as Record<string, unknown>).spent);
   }
+
+  // ── Name Service (read-only queries) ────────────────────────────────
+
+  /** Resolve a .dili name to an address. */
+  async resolveName(name: string): Promise<NameRecord> {
+    const result = await this.queryContract("name_service", "resolve", { name });
+    return result as NameRecord;
+  }
+
+  /** Reverse-resolve an address to a .dili name. */
+  async reverseResolveName(address: string): Promise<NameRecord | null> {
+    const result = await this.queryContract("name_service", "reverse_resolve", { address });
+    return (result as NameRecord) ?? null;
+  }
+
+  /** Check if a name is available for registration. */
+  async isNameAvailable(name: string): Promise<boolean> {
+    const result = await this.queryContract("name_service", "available", { name });
+    return Boolean((result as Record<string, unknown>).available);
+  }
+
+  /** Look up full name entry with owner, target, records. */
+  async lookupName(name: string): Promise<NameRecord> {
+    const result = await this.queryContract("name_service", "lookup", { name });
+    return result as NameRecord;
+  }
+
+  /** Get all key-value records for a name (profile fields). */
+  async getNameRecords(name: string): Promise<Record<string, string>> {
+    const result = await this.queryContract("name_service", "get_records", { name });
+    const data = result as Record<string, unknown>;
+    return (data.records ?? data) as Record<string, string>;
+  }
+
+  /** Get all names owned by an address. */
+  async getNamesByOwner(address: string): Promise<NameRecord[]> {
+    const result = await this.queryContract("name_service", "names_by_owner", { address });
+    const data = result as Record<string, unknown>;
+    return (data.names ?? []) as NameRecord[];
+  }
+
+  /** Query the registration cost for a name. */
+  async getRegistrationCost(name: string): Promise<RegistrationCost> {
+    const result = await this.queryContract("name_service", "registration_cost", { name });
+    return result as RegistrationCost;
+  }
+
+  // ── Credentials (read-only queries) ─────────────────────────────────
+
+  /** Fetch a credential by commitment hash. */
+  async getCredential(commitment: string): Promise<Credential> {
+    const result = await this.queryContract("credential", "get_credential", { commitment });
+    return result as Credential;
+  }
+
+  /** Fetch a credential schema by hash. */
+  async getSchema(schemaHash: string): Promise<CredentialSchema> {
+    const result = await this.queryContract("credential", "get_schema", { schema_hash: schemaHash });
+    return result as CredentialSchema;
+  }
+
+  /** List all credentials held by an address. */
+  async listCredentialsByHolder(holder: string): Promise<Credential[]> {
+    const result = await this.queryContract("credential", "list_by_holder", { address: holder });
+    const data = result as Record<string, unknown>;
+    return (data.credentials ?? []) as Credential[];
+  }
+
+  /** List all credentials issued by an address. */
+  async listCredentialsByIssuer(issuer: string): Promise<Credential[]> {
+    const result = await this.queryContract("credential", "list_by_issuer", { address: issuer });
+    const data = result as Record<string, unknown>;
+    return (data.credentials ?? []) as Credential[];
+  }
+
+  // ── Multisig (read-only queries) ────────────────────────────────────
+
+  /** Fetch a multisig wallet by ID. */
+  async getMultisigWallet(walletId: string): Promise<MultisigWallet> {
+    const result = await this.queryContract("multisig", "get_wallet", { wallet_id: walletId });
+    return result as MultisigWallet;
+  }
+
+  /** Fetch a multisig transaction by wallet and tx ID. */
+  async getMultisigTx(walletId: string, txId: number): Promise<MultisigTx> {
+    const result = await this.queryContract("multisig", "get_tx", { wallet_id: walletId, tx_id: txId });
+    return result as MultisigTx;
+  }
+
+  /** List all pending transactions for a multisig wallet. */
+  async listMultisigPendingTxs(walletId: string): Promise<MultisigTx[]> {
+    const result = await this.queryContract("multisig", "list_pending_txs", { wallet_id: walletId });
+    const data = result as Record<string, unknown>;
+    return (data.transactions ?? []) as MultisigTx[];
+  }
+}
+
+// ── Name Service convenience exports ──────────────────────────────────
+
+export async function registerName(name: string): Promise<SubmittedTransaction> {
+  return createWalletClient().registerName(name);
+}
+
+export async function renewName(name: string): Promise<SubmittedTransaction> {
+  return createWalletClient().renewName(name);
+}
+
+export async function transferName(name: string, newOwner: string): Promise<SubmittedTransaction> {
+  return createWalletClient().transferName(name, newOwner);
+}
+
+export async function setNameTarget(name: string, target: string): Promise<SubmittedTransaction> {
+  return createWalletClient().setNameTarget(name, target);
+}
+
+export async function setNameRecord(name: string, key: string, value: string): Promise<SubmittedTransaction> {
+  return createWalletClient().setNameRecord(name, key, value);
+}
+
+export async function releaseName(name: string): Promise<SubmittedTransaction> {
+  return createWalletClient().releaseName(name);
+}
+
+// ── Credential convenience exports ────────────────────────────────────
+
+export async function registerSchema(
+  name: string, version: string, attributes: SchemaAttribute[],
+): Promise<SubmittedTransaction> {
+  return createWalletClient().registerSchema(name, version, attributes);
+}
+
+export async function issueCredential(
+  holder: string, schemaHash: string, commitment: string,
+): Promise<SubmittedTransaction> {
+  return createWalletClient().issueCredential(holder, schemaHash, commitment);
+}
+
+export async function revokeCredential(commitment: string): Promise<SubmittedTransaction> {
+  return createWalletClient().revokeCredential(commitment);
+}
+
+// ── Multisig convenience exports ──────────────────────────────────────
+
+export async function createMultisig(
+  walletId: string, signers: string[], threshold: number,
+): Promise<SubmittedTransaction> {
+  return createWalletClient().createMultisig(walletId, signers, threshold);
+}
+
+export async function proposeTx(
+  walletId: string, contract: string, method: string, args: Record<string, unknown>,
+): Promise<SubmittedTransaction> {
+  return createWalletClient().proposeTx(walletId, contract, method, args);
+}
+
+export async function approveMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction> {
+  return createWalletClient().approveMultisigTx(walletId, txId);
+}
+
+export async function executeMultisigTx(walletId: string, txId: number): Promise<SubmittedTransaction> {
+  return createWalletClient().executeMultisigTx(walletId, txId);
+}
+
+export async function revokeMultisigApproval(walletId: string, txId: number): Promise<SubmittedTransaction> {
+  return createWalletClient().revokeMultisigApproval(walletId, txId);
+}
+
+export async function addMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction> {
+  return createWalletClient().addMultisigSigner(walletId, signer);
+}
+
+export async function removeMultisigSigner(walletId: string, signer: string): Promise<SubmittedTransaction> {
+  return createWalletClient().removeMultisigSigner(walletId, signer);
 }
 
 export function createChainClient(

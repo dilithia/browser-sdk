@@ -25,6 +25,15 @@ import {
   shieldedDeposit,
   shieldedWithdraw,
   shieldedComplianceProof,
+  registerName,
+  renewName,
+  transferName,
+  setNameTarget,
+  setNameRecord,
+  releaseName,
+  registerSchema,
+  issueCredential,
+  revokeCredential,
   WalletClient,
   createWalletClient,
   ChainClient,
@@ -1053,6 +1062,283 @@ test("ChainClient.get throws on HTTP 500", async () => {
     await assert.rejects(() => client.getNonce("dili1abc"), {
       message: /HTTP 500: internal server error/,
     });
+  } finally {
+    restore();
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 1: NAME SERVICE & CREDENTIAL WALLET TESTS
+// ═══════════════════════════════════════════════════════════════════════
+
+// ── Name Service (mutations via wallet) ──────────────────────────────
+
+test("registerName returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await registerName("alice");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("renewName returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await renewName("alice");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("transferName returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await transferName("alice", "dili1newowner");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("setNameTarget returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await setNameTarget("alice", "dili1target");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("setNameRecord returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await setNameRecord("alice", "display_name", "Alice");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("releaseName returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await releaseName("alice");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+// ── Credentials (mutations via wallet) ───────────────────────────────
+
+test("registerSchema returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await registerSchema("KYC", "1.0", [{ name: "age", type: "u64" }]);
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("issueCredential returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await issueCredential("dili1holder", "0xschema", "0xabc");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+test("revokeCredential returns SubmittedTransaction", async () => {
+  installMockProvider();
+  const result = await revokeCredential("0xabc");
+  assert.equal(result.accepted, true);
+  assert.equal(result.txHash, "tx_call_abc123");
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYER 2: NAME SERVICE & CREDENTIAL CHAIN CLIENT TESTS
+// ═══════════════════════════════════════════════════════════════════════
+
+// ── Name Service (read-only queries) ─────────────────────────────────
+
+test("ChainClient.resolveName returns NameRecord", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=resolve")) {
+      return jsonResponse({ name: "alice", address: "dili1abc" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const record = await client.resolveName("alice");
+    assert.equal(record.name, "alice");
+    assert.equal(record.address, "dili1abc");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.reverseResolveName returns NameRecord", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=reverse_resolve")) {
+      return jsonResponse({ name: "alice", address: "dili1abc" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const record = await client.reverseResolveName("dili1abc");
+    assert.equal(record.name, "alice");
+    assert.equal(record.address, "dili1abc");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.isNameAvailable returns boolean", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=available")) {
+      return jsonResponse({ available: true });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const available = await client.isNameAvailable("alice");
+    assert.equal(available, true);
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.lookupName returns NameRecord", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=lookup")) {
+      return jsonResponse({ name: "alice", address: "dili1abc", owner: "dili1abc", target: "dili1abc" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const record = await client.lookupName("alice");
+    assert.equal(record.name, "alice");
+    assert.equal(record.address, "dili1abc");
+    assert.equal(record.owner, "dili1abc");
+    assert.equal(record.target, "dili1abc");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.getNameRecords returns Record<string, string>", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=get_records")) {
+      return jsonResponse({ records: { display_name: "Alice", bio: "Builder" } });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const records = await client.getNameRecords("alice");
+    assert.equal(records.display_name, "Alice");
+    assert.equal(records.bio, "Builder");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.getNamesByOwner returns NameRecord[]", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=names_by_owner")) {
+      return jsonResponse({ names: [{ name: "alice", address: "dili1abc" }] });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const names = await client.getNamesByOwner("dili1abc");
+    assert.equal(names.length, 1);
+    assert.equal(names[0].name, "alice");
+    assert.equal(names[0].address, "dili1abc");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.getRegistrationCost returns RegistrationCost", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=name_service") && url.includes("method=registration_cost")) {
+      return jsonResponse({ name: "alice", cost: 100, duration: 10000 });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const cost = await client.getRegistrationCost("alice");
+    assert.equal(cost.name, "alice");
+    assert.equal(cost.cost, 100);
+    assert.equal(cost.duration, 10000);
+  } finally {
+    restore();
+  }
+});
+
+// ── Credentials (read-only queries) ──────────────────────────────────
+
+test("ChainClient.getCredential returns Credential", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=credential") && url.includes("method=get_credential")) {
+      return jsonResponse({ commitment: "0xabc", issuer: "dili1issuer", holder: "dili1holder", schemaHash: "0xschema", status: "active" });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const cred = await client.getCredential("0xabc");
+    assert.equal(cred.commitment, "0xabc");
+    assert.equal(cred.issuer, "dili1issuer");
+    assert.equal(cred.holder, "dili1holder");
+    assert.equal(cred.schemaHash, "0xschema");
+    assert.equal(cred.status, "active");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.getSchema returns CredentialSchema", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=credential") && url.includes("method=get_schema")) {
+      return jsonResponse({ name: "KYC", version: "1.0", attributes: [{ name: "age", type: "u64" }] });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const schema = await client.getSchema("0xschema");
+    assert.equal(schema.name, "KYC");
+    assert.equal(schema.version, "1.0");
+    assert.equal(schema.attributes.length, 1);
+    assert.equal(schema.attributes[0].name, "age");
+    assert.equal(schema.attributes[0].type, "u64");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.listCredentialsByHolder returns Credential[]", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=credential") && url.includes("method=list_by_holder")) {
+      return jsonResponse({ credentials: [{ commitment: "0xabc", issuer: "dili1issuer", holder: "dili1holder", schemaHash: "0xschema", status: "active" }] });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const creds = await client.listCredentialsByHolder("dili1holder");
+    assert.equal(creds.length, 1);
+    assert.equal(creds[0].commitment, "0xabc");
+    assert.equal(creds[0].issuer, "dili1issuer");
+    assert.equal(creds[0].holder, "dili1holder");
+    assert.equal(creds[0].status, "active");
+  } finally {
+    restore();
+  }
+});
+
+test("ChainClient.listCredentialsByIssuer returns Credential[]", async () => {
+  const restore = installMockFetch(async (url) => {
+    if (url.startsWith(`${BASE_URL}/query?`) && url.includes("contract=credential") && url.includes("method=list_by_issuer")) {
+      return jsonResponse({ credentials: [] });
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  });
+  try {
+    const client = createChainClient(RPC_URL);
+    const creds = await client.listCredentialsByIssuer("dili1issuer");
+    assert.equal(creds.length, 0);
   } finally {
     restore();
   }

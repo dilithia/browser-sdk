@@ -120,6 +120,89 @@ export class WalletClient {
             ...params,
         });
     }
+    // ── Name Service (mutations via wallet signing) ─────────────────────
+    /** Register a .dili name. Cost depends on length, burned on-chain. */
+    async registerName(name) {
+        return this.callContract("name_service", "register_name", { name });
+    }
+    /** Renew an existing name registration. */
+    async renewName(name) {
+        return this.callContract("name_service", "renew", { name });
+    }
+    /** Transfer name ownership to another address. */
+    async transferName(name, newOwner) {
+        return this.callContract("name_service", "transfer_name", { name, new_owner: newOwner });
+    }
+    /** Set the resolution target address for a name. */
+    async setNameTarget(name, target) {
+        return this.callContract("name_service", "set_target", { name, target });
+    }
+    /** Set a key-value record on a name (profile field). */
+    async setNameRecord(name, key, value) {
+        return this.callContract("name_service", "set_record", { name, key, value });
+    }
+    /** Release a name, removing the registration. */
+    async releaseName(name) {
+        return this.callContract("name_service", "release", { name });
+    }
+    // ── Credentials (mutations via wallet signing) ──────────────────────
+    /** Register a credential schema with typed attributes. */
+    async registerSchema(name, version, attributes) {
+        return this.callContract("credential", "register_schema", { name, version, attributes });
+    }
+    /** Issue a credential to a holder. */
+    async issueCredential(holder, schemaHash, commitment) {
+        return this.callContract("credential", "issue", { holder, schema_hash: schemaHash, commitment });
+    }
+    /** Revoke a credential by commitment hash. Only callable by issuer. */
+    async revokeCredential(commitment) {
+        return this.callContract("credential", "revoke", { commitment });
+    }
+    // ── Multisig (mutations via wallet signing) ─────────────────────────
+    /** Create a new multisig wallet with the given signers and threshold. */
+    async createMultisig(walletId, signers, threshold) {
+        return this.callContract("multisig", "create", { wallet_id: walletId, signers, threshold });
+    }
+    /** Propose a new transaction on a multisig wallet. */
+    async proposeTx(walletId, contract, method, args) {
+        return this.callContract("multisig", "propose_tx", { wallet_id: walletId, contract, method, args });
+    }
+    /** Approve a pending multisig transaction. */
+    async approveMultisigTx(walletId, txId) {
+        return this.callContract("multisig", "approve", { wallet_id: walletId, tx_id: txId });
+    }
+    /** Execute a multisig transaction once threshold approvals are met. */
+    async executeMultisigTx(walletId, txId) {
+        return this.callContract("multisig", "execute", { wallet_id: walletId, tx_id: txId });
+    }
+    /** Revoke a previously given approval on a multisig transaction. */
+    async revokeMultisigApproval(walletId, txId) {
+        return this.callContract("multisig", "revoke", { wallet_id: walletId, tx_id: txId });
+    }
+    /** Add a new signer to a multisig wallet. */
+    async addMultisigSigner(walletId, signer) {
+        return this.callContract("multisig", "add_signer", { wallet_id: walletId, signer });
+    }
+    /** Remove a signer from a multisig wallet. */
+    async removeMultisigSigner(walletId, signer) {
+        return this.callContract("multisig", "remove_signer", { wallet_id: walletId, signer });
+    }
+    /** Verify a selective disclosure proof against the credential contract. */
+    async verifyCredentialProof(commitment, schemaHash, proof, revealedAttributes, predicates) {
+        return providerRequest("dilithia_sendTransaction", {
+            transaction: {
+                contract: "credential",
+                method: "verify",
+                args: {
+                    commitment,
+                    schema_hash: schemaHash,
+                    proof,
+                    revealed_attributes: revealedAttributes ?? {},
+                    predicates: predicates ?? [],
+                },
+            },
+        });
+    }
 }
 export function createWalletClient() {
     return new WalletClient();
@@ -306,6 +389,135 @@ export class ChainClient {
         });
         return Boolean(result.spent);
     }
+    // ── Name Service (read-only queries) ────────────────────────────────
+    /** Resolve a .dili name to an address. */
+    async resolveName(name) {
+        const result = await this.queryContract("name_service", "resolve", { name });
+        return result;
+    }
+    /** Reverse-resolve an address to a .dili name. */
+    async reverseResolveName(address) {
+        const result = await this.queryContract("name_service", "reverse_resolve", { address });
+        return result ?? null;
+    }
+    /** Check if a name is available for registration. */
+    async isNameAvailable(name) {
+        const result = await this.queryContract("name_service", "available", { name });
+        return Boolean(result.available);
+    }
+    /** Look up full name entry with owner, target, records. */
+    async lookupName(name) {
+        const result = await this.queryContract("name_service", "lookup", { name });
+        return result;
+    }
+    /** Get all key-value records for a name (profile fields). */
+    async getNameRecords(name) {
+        const result = await this.queryContract("name_service", "get_records", { name });
+        const data = result;
+        return (data.records ?? data);
+    }
+    /** Get all names owned by an address. */
+    async getNamesByOwner(address) {
+        const result = await this.queryContract("name_service", "names_by_owner", { address });
+        const data = result;
+        return (data.names ?? []);
+    }
+    /** Query the registration cost for a name. */
+    async getRegistrationCost(name) {
+        const result = await this.queryContract("name_service", "registration_cost", { name });
+        return result;
+    }
+    // ── Credentials (read-only queries) ─────────────────────────────────
+    /** Fetch a credential by commitment hash. */
+    async getCredential(commitment) {
+        const result = await this.queryContract("credential", "get_credential", { commitment });
+        return result;
+    }
+    /** Fetch a credential schema by hash. */
+    async getSchema(schemaHash) {
+        const result = await this.queryContract("credential", "get_schema", { schema_hash: schemaHash });
+        return result;
+    }
+    /** List all credentials held by an address. */
+    async listCredentialsByHolder(holder) {
+        const result = await this.queryContract("credential", "list_by_holder", { address: holder });
+        const data = result;
+        return (data.credentials ?? []);
+    }
+    /** List all credentials issued by an address. */
+    async listCredentialsByIssuer(issuer) {
+        const result = await this.queryContract("credential", "list_by_issuer", { address: issuer });
+        const data = result;
+        return (data.credentials ?? []);
+    }
+    // ── Multisig (read-only queries) ────────────────────────────────────
+    /** Fetch a multisig wallet by ID. */
+    async getMultisigWallet(walletId) {
+        const result = await this.queryContract("multisig", "get_wallet", { wallet_id: walletId });
+        return result;
+    }
+    /** Fetch a multisig transaction by wallet and tx ID. */
+    async getMultisigTx(walletId, txId) {
+        const result = await this.queryContract("multisig", "get_tx", { wallet_id: walletId, tx_id: txId });
+        return result;
+    }
+    /** List all pending transactions for a multisig wallet. */
+    async listMultisigPendingTxs(walletId) {
+        const result = await this.queryContract("multisig", "list_pending_txs", { wallet_id: walletId });
+        const data = result;
+        return (data.transactions ?? []);
+    }
+}
+// ── Name Service convenience exports ──────────────────────────────────
+export async function registerName(name) {
+    return createWalletClient().registerName(name);
+}
+export async function renewName(name) {
+    return createWalletClient().renewName(name);
+}
+export async function transferName(name, newOwner) {
+    return createWalletClient().transferName(name, newOwner);
+}
+export async function setNameTarget(name, target) {
+    return createWalletClient().setNameTarget(name, target);
+}
+export async function setNameRecord(name, key, value) {
+    return createWalletClient().setNameRecord(name, key, value);
+}
+export async function releaseName(name) {
+    return createWalletClient().releaseName(name);
+}
+// ── Credential convenience exports ────────────────────────────────────
+export async function registerSchema(name, version, attributes) {
+    return createWalletClient().registerSchema(name, version, attributes);
+}
+export async function issueCredential(holder, schemaHash, commitment) {
+    return createWalletClient().issueCredential(holder, schemaHash, commitment);
+}
+export async function revokeCredential(commitment) {
+    return createWalletClient().revokeCredential(commitment);
+}
+// ── Multisig convenience exports ──────────────────────────────────────
+export async function createMultisig(walletId, signers, threshold) {
+    return createWalletClient().createMultisig(walletId, signers, threshold);
+}
+export async function proposeTx(walletId, contract, method, args) {
+    return createWalletClient().proposeTx(walletId, contract, method, args);
+}
+export async function approveMultisigTx(walletId, txId) {
+    return createWalletClient().approveMultisigTx(walletId, txId);
+}
+export async function executeMultisigTx(walletId, txId) {
+    return createWalletClient().executeMultisigTx(walletId, txId);
+}
+export async function revokeMultisigApproval(walletId, txId) {
+    return createWalletClient().revokeMultisigApproval(walletId, txId);
+}
+export async function addMultisigSigner(walletId, signer) {
+    return createWalletClient().addMultisigSigner(walletId, signer);
+}
+export async function removeMultisigSigner(walletId, signer) {
+    return createWalletClient().removeMultisigSigner(walletId, signer);
 }
 export function createChainClient(rpcUrl, options = {}) {
     return new ChainClient(rpcUrl, options);
